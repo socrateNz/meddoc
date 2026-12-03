@@ -53,7 +53,10 @@ function cartFromPending(pendingInvoice: { id: string; items: any[] }): CartItem
   }));
 }
 
-export type SaleLabTest = { id: string; name: string; department?: string | null; price: number };
+export type SaleLabTest = { id: string; name: string; department?: string | null; price: number; partnerPrice?: number | null };
+// Partenaire du labo dont les patients paient eux-mêmes à la caisse, au tarif partenaire : son prix
+// propre par examen (prices[labTestId]), sinon le tarif partenaire de l'examen, sinon le prix maison.
+export type SaleLabPartner = { id: string; name: string; prices: Record<string, number> };
 export type SaleService = { id: string; name: string; consultationPrice?: number | null };
 export type SaleImagingExam = { id: string; name: string; modality: string; price: number };
 
@@ -67,6 +70,7 @@ interface CaisseCartDialogProps {
   pharmacyItems: any[];
   // Catalogues des onglets « Examens » et « Consultations » (absents = onglets masqués).
   labTests?: SaleLabTest[];
+  labPartners?: SaleLabPartner[];
   services?: SaleService[];
   imagingExams?: SaleImagingExam[];
   patients?: any[];
@@ -82,7 +86,7 @@ interface CaisseCartDialogProps {
   canDispense?: boolean;
 }
 
-export default function CaisseCartDialog({ mode, cashSessionId, pharmacyItems, labTests, services, imagingExams, patients = [], organizationId, pendingInvoice, onSuccess, canDispense = false }: CaisseCartDialogProps) {
+export default function CaisseCartDialog({ mode, cashSessionId, pharmacyItems, labTests, labPartners = [], services, imagingExams, patients = [], organizationId, pendingInvoice, onSuccess, canDispense = false }: CaisseCartDialogProps) {
   const [open, setOpen] = useState(false);
   const [dispenseNow, setDispenseNow] = useState(true);
   const [cartItems, setCartItems] = useState<CartItem[]>(() => (mode === "pay" && pendingInvoice ? cartFromPending(pendingInvoice) : []));
@@ -107,6 +111,9 @@ export default function CaisseCartDialog({ mode, cashSessionId, pharmacyItems, l
   // main seulement quand le catalogue n'en a pas.
   const [addCatalogId, setAddCatalogId] = useState("");
   const [addCatalogPrice, setAddCatalogPrice] = useState("");
+  // Tarif des examens : "" = prix maison, sinon l'id du partenaire (cf. SaleLabPartner).
+  const [labPartnerId, setLabPartnerId] = useState("");
+  const labPartner = labPartners.find((p) => p.id === labPartnerId) ?? null;
   const [addPharmacyItemId, setAddPharmacyItemId] = useState("");
   const [addPharmacyQty, setAddPharmacyQty] = useState<number | string>(1);
   const [addServiceDesc, setAddServiceDesc] = useState("");
@@ -119,6 +126,7 @@ export default function CaisseCartDialog({ mode, cashSessionId, pharmacyItems, l
     setAddServiceAmount("");
     setAddCatalogId("");
     setAddCatalogPrice("");
+    setLabPartnerId("");
     setMsg(null);
     setAmountTouched(false);
     setPaymentMethod("CASH");
@@ -182,7 +190,7 @@ export default function CaisseCartDialog({ mode, cashSessionId, pharmacyItems, l
           id: `cart-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           type: addItemMode === "LAB" ? "LAB" : "SERVICE",
           // Libellés identiques à ceux des demandes faites au labo / en imagerie / en consultation.
-          description: addItemMode === "LAB" ? `Analyse : ${entry.name}` : addItemMode === "IMAGING" ? `Imagerie : ${entry.name}` : `Consultation — ${entry.name}`,
+          description: addItemMode === "LAB" ? `Analyse : ${entry.name}${labPartner ? ` (tarif ${labPartner.name})` : ""}` : addItemMode === "IMAGING" ? `Imagerie : ${entry.name}` : `Consultation — ${entry.name}`,
           quantity: 1,
           unitPrice: price,
           amount: price,
@@ -213,7 +221,12 @@ export default function CaisseCartDialog({ mode, cashSessionId, pharmacyItems, l
   // Entrées du catalogue de l'onglet ouvert (examens ou consultations), prix unifié.
   const catalogEntries =
     addItemMode === "LAB"
-      ? (labTests || []).map((t) => ({ id: t.id, name: t.name, hint: t.department || "", price: Number(t.price) || 0 }))
+      ? (labTests || []).map((t) => ({
+          id: t.id,
+          name: t.name,
+          hint: t.department || "",
+          price: Number(labPartner ? (labPartner.prices[t.id] ?? t.partnerPrice ?? t.price) : t.price) || 0,
+        }))
       : addItemMode === "IMAGING"
         ? (imagingExams || []).map((e) => ({ id: e.id, name: e.name, hint: RADIOLOGY_MODALITY_LABELS[e.modality as RadiologyModality] ?? e.modality, price: Number(e.price) || 0 }))
         : (services || []).map((s) => ({ id: s.id, name: s.name, hint: "", price: Number(s.consultationPrice) || 0 }));
@@ -482,6 +495,25 @@ export default function CaisseCartDialog({ mode, cashSessionId, pharmacyItems, l
                 </div>
               ) : isCatalogMode(addItemMode) ? (
                 <div className="grid grid-cols-2 sm:grid-cols-12 gap-3 items-end">
+                  {addItemMode === "LAB" && labPartners.length > 0 && (
+                    <div className="col-span-2 sm:col-span-12 space-y-1">
+                      <Label htmlFor="labPartnerId" className="text-xs">Tarif</Label>
+                      <SearchableSelect
+                        id="labPartnerId"
+                        value={labPartnerId || "HOUSE"}
+                        onValueChange={(v) => {
+                          setLabPartnerId(v === "HOUSE" ? "" : v);
+                          setAddCatalogPrice("");
+                        }}
+                        placeholder="Prix maison"
+                        emptyText="Aucun partenaire."
+                        options={[
+                          { value: "HOUSE", label: "Prix maison", description: "Tarif normal du laboratoire" },
+                          ...labPartners.map((p) => ({ value: p.id, label: p.name, description: "Tarif partenaire (payé par le patient)" })),
+                        ]}
+                      />
+                    </div>
+                  )}
                   <div className="col-span-2 sm:col-span-6 space-y-1">
                     <Label htmlFor="addCatalogId" className="text-xs">{addItemMode === "LAB" ? "Examen *" : addItemMode === "IMAGING" ? "Examen d'imagerie *" : "Consultation (service) *"}</Label>
                     <SearchableSelect

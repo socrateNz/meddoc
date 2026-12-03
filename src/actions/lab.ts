@@ -828,12 +828,41 @@ export async function listLabTestsForSale(organizationId: string) {
     const labTests = await prisma.labTest.findMany({
       where: { isActive: true, organizationId: targetOrgId },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, department: true, basePrice: true, consumables: true },
+      select: { id: true, name: true, department: true, basePrice: true, consumables: true, partnerPrice: true },
     });
     const priced = await priceLabTests(labTests, modulesOfUser(activeUser).includes("PHARMACIE"));
-    return { success: true as const, data: priced.map((t) => ({ id: t.id, name: t.name, department: t.department, price: t.totalPrice })) };
+    // partnerPrice : tarif partenaire commun (cf. listLabPartnersForSale pour les tarifs propres).
+    return { success: true as const, data: priced.map((t) => ({ id: t.id, name: t.name, department: t.department, price: t.totalPrice, partnerPrice: t.partnerPrice ?? null })) };
   } catch (error: any) {
     return { success: false as const, error: toErrorMessage(error, "Erreur lors du chargement des examens.") };
+  }
+}
+
+// Partenaires dont les patients règlent eux-mêmes à la caisse (billing PATIENT), avec leurs tarifs
+// propres { [labTestId]: prix } : Caisse > Nouvelle vente > Examens > « Tarif ». Le prix d'un
+// examen y suit la même règle qu'une demande au labo (createLabOrder) : tarif propre du
+// partenaire, sinon tarif partenaire commun (LabTest.partnerPrice), sinon prix maison.
+// Les partenaires facturés sur relevé mensuel (billing PARTNER) n'y figurent pas : rien n'est
+// encaissé au guichet, leurs examens passent par une demande au laboratoire.
+export async function listLabPartnersForSale(organizationId: string) {
+  try {
+    const activeUser = await getCurrentUser();
+    if (!activeUser) throw new Error("Non authentifié.");
+    if (!can(activeUser, "register.operate")) throw new Error("Non autorisé.");
+    if (!modulesOfUser(activeUser).includes("LABORATOIRE")) return { success: true as const, data: [] };
+    const targetOrgId = await resolveTargetOrgId(activeUser, organizationId);
+    if (!targetOrgId) return { success: true as const, data: [] };
+    const partners = await prisma.partner.findMany({
+      where: { organizationId: targetOrgId, isActive: true, billing: "PATIENT" },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, prices: true },
+    });
+    return {
+      success: true as const,
+      data: partners.map((p) => ({ id: p.id, name: p.name, prices: (p.prices as Record<string, number> | null) ?? {} })),
+    };
+  } catch (error: any) {
+    return { success: false as const, error: toErrorMessage(error, "Erreur lors du chargement des partenaires.") };
   }
 }
 

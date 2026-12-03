@@ -2,13 +2,15 @@
 
 import { useCan } from "@/components/permissions-provider";
 import EditExpenseButton from "./edit-expense-button";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PaginationFooter } from "@/components/ui/pagination-footer";
 import { Input } from "@/components/ui/input";
+import SearchSelect from "@/components/ui/search-select";
+import { INVOICE_SORTS, UNPAID_SORTS, HISTORY_SORTS, type InvoiceSort } from "@/lib/invoice-sort";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Wallet,
@@ -33,7 +35,7 @@ import PaymentStatusBadge from "@/components/payment-status-badge";
 import { listRegistersWithStatus, openRegisterSession, getSessionSummary, closeRegisterSession, correctOpeningFloat } from "@/actions/registers";
 import { listPendingInvoices, listCaisseHistoryInvoices } from "@/actions/finance";
 import { OpenSessionDialog, CloseSessionDialog, CreateRegisterDialog, EditOpeningFloatDialog } from "./register-session-dialogs";
-import CaisseCartDialog, { type SaleImagingExam, type SaleLabTest, type SaleService } from "./caisse-cart-dialog";
+import CaisseCartDialog, { type SaleImagingExam, type SaleLabPartner, type SaleLabTest, type SaleService } from "./caisse-cart-dialog";
 import CaisseExpenseDialog from "./caisse-expense-dialog";
 import RecordPaymentDialog from "./record-payment-dialog";
 import TicketActionsMenu from "./ticket-actions-menu";
@@ -70,11 +72,25 @@ interface CaisseViewProps {
   pharmacyItems: any[];
   // Catalogues proposés dans « Nouvelle vente » (cf. caisse-cart-dialog.tsx).
   labTests?: SaleLabTest[];
+  labPartners?: SaleLabPartner[];
   services?: SaleService[];
   imagingExams?: SaleImagingExam[];
 }
 
 const HISTORY_PAGE_SIZE = 20;
+
+// Choix du tri d'une liste de tickets (cf. src/lib/invoice-sort.ts).
+function SortSelect({ value, options, onChange }: { value: string; options: readonly InvoiceSort[]; onChange: (v: string) => void }) {
+  return (
+    <SearchSelect aria-label="Trier les tickets" value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full sm:w-52 shrink-0 rounded-xl text-sm">
+      {options.map((key) => (
+        <option key={key} value={key}>
+          Tri : {INVOICE_SORTS[key].label}
+        </option>
+      ))}
+    </SearchSelect>
+  );
+}
 
 export default function CaisseView({
   initialRegisters,
@@ -88,6 +104,7 @@ export default function CaisseView({
   patients,
   pharmacyItems,
   labTests = [],
+  labPartners = [],
   services = [],
   imagingExams = [],
 }: CaisseViewProps) {
@@ -107,8 +124,15 @@ export default function CaisseView({
   // Tickets impayés : une page à la fois ; le total et le bandeau viennent du serveur.
   const [unpaidTotal, setUnpaidTotal] = useState(0);
   const [unpaidPage, setUnpaidPage] = useState(1);
-  const [unpaidSummary, setUnpaidSummary] = useState({ totalValue: 0, totalPaid: 0, partialCount: 0 });
+  // count : tous les tickets impayés, sans tenir compte de la recherche.
+  const [unpaidSummary, setUnpaidSummary] = useState({ totalValue: 0, totalPaid: 0, partialCount: 0, count: 0 });
   const [loadingUnpaid, setLoadingUnpaid] = useState(false);
+  // Recherche et tri des tickets impayés (côté serveur, cf. listPendingInvoices).
+  const [unpaidSearch, setUnpaidSearch] = useState("");
+  const [unpaidDebouncedSearch, setUnpaidDebouncedSearch] = useState("");
+  const [unpaidSort, setUnpaidSort] = useState<string>("recent");
+  // Seule la réponse de la dernière demande est affichée (frappe rapide dans la recherche).
+  const unpaidRequestRef = useRef(0);
 
   // Historique des tickets de caisse — paginé et filtré côté serveur (listCaisseHistoryInvoices),
   // mis en cache par react-query : une réponse plus ancienne ne remplace jamais une plus récente.
@@ -117,16 +141,18 @@ export default function CaisseView({
   const [historySearch, setHistorySearch] = useState("");
   const [historyDebouncedSearch, setHistoryDebouncedSearch] = useState("");
   const [historyStatusFilter, setHistoryStatusFilter] = useState<"ALL" | "PAID" | "PARTIAL" | "PENDING" | "CANCELLED">("ALL");
+  const [historySort, setHistorySort] = useState<string>("activity");
   const historyKey = ["caisseHistory", organizationId] as const;
-  const isDefaultHistoryView = historyPage === 1 && historyDebouncedSearch === "" && historyStatusFilter === "ALL";
+  const isDefaultHistoryView = historyPage === 1 && historyDebouncedSearch === "" && historyStatusFilter === "ALL" && historySort === "activity";
   const historyQuery = useQuery({
-    queryKey: [...historyKey, historyPage, historyDebouncedSearch, historyStatusFilter],
+    queryKey: [...historyKey, historyPage, historyDebouncedSearch, historyStatusFilter, historySort],
     queryFn: async () => {
       const res = await listCaisseHistoryInvoices(organizationId, {
         page: historyPage,
         pageSize: HISTORY_PAGE_SIZE,
         search: historyDebouncedSearch,
         status: historyStatusFilter === "ALL" ? undefined : historyStatusFilter,
+        sort: historySort,
       });
       if (!res.success) throw new Error(res.error);
       return { items: (res.data ?? []) as any[], total: res.total ?? 0 };
@@ -170,8 +196,10 @@ export default function CaisseView({
   // sélectionnée : un ticket peut avoir été ouvert sur une autre caisse ou une autre session.
   const refreshUnpaidInvoices = useCallback(
     async (page = 1) => {
+      const requestId = ++unpaidRequestRef.current;
       setLoadingUnpaid(true);
-      const res = await listPendingInvoices(organizationId, { page });
+      const res = await listPendingInvoices(organizationId, { page, search: unpaidDebouncedSearch, sort: unpaidSort });
+      if (requestId !== unpaidRequestRef.current) return;
       setLoadingUnpaid(false);
       if (res.success) {
         setUnpaidInvoices(res.data as any[]);
@@ -180,7 +208,7 @@ export default function CaisseView({
         setUnpaidPage(page);
       }
     },
-    [organizationId]
+    [organizationId, unpaidDebouncedSearch, unpaidSort]
   );
 
   useEffect(() => {
@@ -200,6 +228,11 @@ export default function CaisseView({
     const timer = setTimeout(() => setHistoryDebouncedSearch(historySearch.trim()), 300);
     return () => clearTimeout(timer);
   }, [historySearch]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setUnpaidDebouncedSearch(unpaidSearch.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [unpaidSearch]);
 
   const handleOpen = async (openingFloat: number) => {
     if (!selectedRegister) return { success: false, error: "Aucune caisse sélectionnée." };
@@ -283,7 +316,7 @@ export default function CaisseView({
           </TabsTrigger>
           <TabsTrigger value="impayes" className="rounded-lg text-xs font-semibold gap-1.5 text-slate-600 dark:text-slate-300 data-active:bg-white dark:data-active:bg-slate-900 data-active:text-slate-900 dark:data-active:text-white">
             <AlertCircle className="h-4 w-4 text-amber-500" />
-            Tickets impayés ({unpaidTotal})
+            Tickets impayés ({unpaidSummary.count})
           </TabsTrigger>
           <TabsTrigger value="historique" className="rounded-lg text-xs font-semibold gap-1.5 text-slate-600 dark:text-slate-300 data-active:bg-white dark:data-active:bg-slate-900 data-active:text-slate-900 dark:data-active:text-white">
             <History className="h-4 w-4 text-emerald-500" />
@@ -401,7 +434,7 @@ export default function CaisseView({
 
                   {canOperate && (
                     <div className="flex flex-wrap gap-3">
-                      <CaisseCartDialog mode="sale" cashSessionId={selectedRegister.openSession.id} pharmacyItems={pharmacyItems} labTests={labTests} services={services} imagingExams={imagingExams} patients={patients} organizationId={organizationId} onSuccess={handleMutationSuccess} canDispense={canDispense} />
+                      <CaisseCartDialog mode="sale" cashSessionId={selectedRegister.openSession.id} pharmacyItems={pharmacyItems} labTests={labTests} labPartners={labPartners} services={services} imagingExams={imagingExams} patients={patients} organizationId={organizationId} onSuccess={handleMutationSuccess} canDispense={canDispense} />
                       <CaisseExpenseDialog cashSessionId={selectedRegister.openSession.id} organizationId={organizationId} onSuccess={handleMutationSuccess} />
                     </div>
                   )}
@@ -487,19 +520,33 @@ export default function CaisseView({
           )}
         </Card>
       )}
-          <PaginationFooter page={unpaidPage} pageSize={20} total={unpaidTotal} onPageChange={(p) => refreshUnpaidInvoices(p)} loading={loadingUnpaid} itemLabel="ticket" />
         </TabsContent>
 
         <TabsContent value="impayes" className="space-y-3">
+          {unpaidSummary.count > 0 && (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <div className="relative max-w-sm flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                <Input
+                  value={unpaidSearch}
+                  onChange={(e) => setUnpaidSearch(e.target.value)}
+                  placeholder="Rechercher par patient, téléphone, ticket #..."
+                  className="h-9 pl-9 text-sm rounded-xl"
+                />
+              </div>
+              <SortSelect value={unpaidSort} options={UNPAID_SORTS} onChange={setUnpaidSort} />
+            </div>
+          )}
           {loadingUnpaid && unpaidInvoices.length === 0 ? (
             <div className="py-10 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
-          ) : unpaidTotal === 0 ? (
+          ) : unpaidSummary.count === 0 ? (
             <Card className="rounded-2xl border-dashed">
               <CardContent className="py-10 text-center text-sm text-slate-500">
                 Aucun ticket impayé. Tous les tickets de la clinique sont réglés.
               </CardContent>
             </Card>
           ) : (
+            <>
             <div className="space-y-2">
               {(() => {
                 // Totaux calculés par le serveur sur toutes les factures impayées (pas seulement la page).
@@ -509,7 +556,7 @@ export default function CaisseView({
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-1">
                     <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800/60">
                       <p className="text-xs font-bold uppercase text-slate-400">Tickets impayés</p>
-                      <p className="text-sm font-extrabold mt-1">{unpaidTotal}{partialCount > 0 && <span className="font-medium text-slate-400"> · {partialCount} partiel{partialCount > 1 ? "s" : ""}</span>}</p>
+                      <p className="text-sm font-extrabold mt-1">{unpaidSummary.count}{partialCount > 0 && <span className="font-medium text-slate-400"> · {partialCount} partiel{partialCount > 1 ? "s" : ""}</span>}</p>
                     </div>
                     <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200/50 dark:border-blue-900/30">
                       <p className="text-xs font-bold uppercase text-blue-600 flex items-center gap-1"><Wallet className="h-3 w-3" />Valeur totale des tickets</p>
@@ -531,6 +578,13 @@ export default function CaisseView({
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   Ouvrez une caisse (onglet « Caisse ») pour pouvoir encaisser un règlement.
                 </div>
+              )}
+              {unpaidTotal === 0 && !loadingUnpaid && (
+                <Card className="rounded-2xl border-dashed">
+                  <CardContent className="py-8 text-center text-sm text-slate-500">
+                    Aucun ticket impayé ne correspond à votre recherche.
+                  </CardContent>
+                </Card>
               )}
               {unpaidInvoices.map((inv: any) => {
                 const invoiceTotalAmount = (inv.items || []).reduce((sum: number, it: any) => sum + Number(it.amount || 0), 0);
@@ -591,6 +645,8 @@ export default function CaisseView({
                 );
               })}
             </div>
+            <PaginationFooter page={unpaidPage} pageSize={20} total={unpaidTotal} onPageChange={(p) => refreshUnpaidInvoices(p)} loading={loadingUnpaid} itemLabel="ticket" />
+            </>
           )}
         </TabsContent>
 
@@ -666,6 +722,14 @@ export default function CaisseView({
                 Clôturés
               </button>
             </div>
+            <SortSelect
+              value={historySort}
+              options={HISTORY_SORTS}
+              onChange={(v) => {
+                setHistorySort(v);
+                setHistoryPage(1);
+              }}
+            />
           </div>
 
           {loadingHistory && historyInvoices.length === 0 ? (

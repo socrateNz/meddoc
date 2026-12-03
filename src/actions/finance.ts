@@ -1,5 +1,6 @@
 "use server";
 
+import { HISTORY_SORTS, UNPAID_SORTS, invoiceOrderBy } from "@/lib/invoice-sort";
 import { assertCan, can, type PermissionSubject } from "@/lib/permissions-catalog";
 import { assertDrawerNotOverdrawn } from "@/lib/cash-drawer";
 import { applyItemDiscounts, totalDiscount, withDiscount } from "@/lib/invoice-discount";
@@ -2426,19 +2427,23 @@ export async function listPharmacyDispenseHistory(organizationId?: string, optio
 // PARTIAL) — cf. onglet "Tickets impayés" de src/app/dashboard/caisse. Rôle de lecture aligné
 // sur REGISTER_READ_ROLES. Liste paginée ; le bandeau (valeur, déjà réglé, partiels) porte sur
 // toutes les factures en attente.
-export async function listPendingInvoices(organizationId?: string, options?: { page?: number; pageSize?: number }) {
+export async function listPendingInvoices(organizationId?: string, options?: { page?: number; pageSize?: number; search?: string; sort?: string }) {
   try {
     const activeUser = await getCurrentUser();
     if (!activeUser) throw new Error("Non authentifié.");
     assertRegisterReadRole(activeUser);
 
     const orgIds = await scopeOrganizationIds(activeUser, organizationId);
-    const where = { status: { in: ["PENDING", "PARTIAL"] }, organizationId: { in: orgIds } };
+    const where: Prisma.PendingInvoiceWhereInput = { status: { in: ["PENDING", "PARTIAL"] }, organizationId: { in: orgIds } };
+    // Recherche (nom, téléphone, numéro de ticket) : limite la liste, pas le bandeau des totaux,
+    // qui porte toujours sur tous les tickets impayés.
+    const searchWhere = await invoiceSearchWhere(options?.search);
+    const listWhere: Prisma.PendingInvoiceWhereInput = searchWhere ? { ...where, AND: searchWhere } : where;
     const { page, pageSize, skip, take } = resolvePage(options);
 
     const [pageRows, total, allRows] = await Promise.all([
       prisma.pendingInvoice.findMany({
-        where,
+        where: listWhere,
         include: {
           patient: { include: { user: { select: { firstName: true, lastName: true, phone: true } } } },
           medicalRecord: { select: { title: true, createdAt: true } },
@@ -2446,11 +2451,11 @@ export async function listPendingInvoices(organizationId?: string, options?: { p
           // de dialogue de clôture d'un ticket non réglé (cf. closeUnpaidInvoice).
           labOrders: { select: { testDetails: true } },
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: invoiceOrderBy(options?.sort, UNPAID_SORTS, "recent"),
         skip,
         take,
       }),
-      prisma.pendingInvoice.count({ where }),
+      prisma.pendingInvoice.count({ where: listWhere }),
       prisma.pendingInvoice.findMany({ where, select: { id: true, status: true, items: true } }),
     ]);
 
@@ -2463,7 +2468,7 @@ export async function listPendingInvoices(organizationId?: string, options?: { p
         if (inv.status === "PARTIAL") acc.partialCount++;
         return acc;
       },
-      { totalValue: 0, totalPaid: 0, partialCount: 0 }
+      { totalValue: 0, totalPaid: 0, partialCount: 0, count: paidAll.length }
     );
 
     const withPaid = await attachAmountPaid(pageRows);
@@ -2494,12 +2499,47 @@ async function invoiceIdsEndingWith(suffix: string): Promise<string[]> {
   return (res.cursor?.firstBatch ?? []).map((d) => d.s);
 }
 
+// Recherche dans les tickets de caisse (historique, tickets impayés) : conditions à ajouter au
+// filtre (where.AND), ou null sans recherche.
+async function invoiceSearchWhere(rawSearch: string | undefined): Promise<Prisma.PendingInvoiceWhereInput[] | null> {
+  const search = rawSearch?.trim();
+  if (!search) return null;
+  // Chaque mot doit se retrouver (nom, prénom, nom saisi ou téléphone) : « Bb mballa » trouve
+  // le patient dont le prénom est « Bb » et le nom « Mballa ».
+  const words: Prisma.PendingInvoiceWhereInput[] = search.split(/\s+/).filter(Boolean).map((word) => ({
+    OR: [
+      { customPatientName: { contains: word, mode: "insensitive" } },
+      { customPatientPhone: { contains: word } },
+      {
+        patient: {
+          user: {
+            OR: [
+              { firstName: { contains: word, mode: "insensitive" } },
+              { lastName: { contains: word, mode: "insensitive" } },
+              { phone: { contains: word } },
+            ],
+          },
+        },
+      },
+    ],
+  }));
+  // Numéro de ticket (#0AE6F1, TCK-0AE6F1 : les 6 derniers caractères de l'identifiant, cf.
+  // ticketRef). Avec # ou TCK : le ticket seul ; 6 caractères nus (peut-être un bout de
+  // numéro de téléphone) : le ticket OU les noms / téléphones.
+  const ticket = search.match(/^(#|TCK-?)?\s*([0-9a-f]{6})$/i);
+  if (ticket) {
+    const ids = await invoiceIdsEndingWith(ticket[2]);
+    return ticket[1] ? [{ id: { in: ids } }] : [{ OR: [{ id: { in: ids } }, { AND: words }] }];
+  }
+  return words;
+}
+
 // Historique complet des tickets de caisse de la clinique (tous statuts : PENDING, PARTIAL, PAID, CANCELLED)
 const HISTORY_STATUSES = ["PAID", "PARTIAL", "PENDING", "CANCELLED"] as const;
 
 export async function listCaisseHistoryInvoices(
   organizationId?: string,
-  options: { page?: number; pageSize?: number; status?: string; search?: string } = {}
+  options: { page?: number; pageSize?: number; status?: string; search?: string; sort?: string } = {}
 ) {
   try {
     const activeUser = await getCurrentUser();
@@ -2521,38 +2561,8 @@ export async function listCaisseHistoryInvoices(
       where.status = options.status;
     }
 
-    const search = options.search?.trim();
-    if (search) {
-      // Chaque mot doit se retrouver (nom, prénom, nom saisi ou téléphone) : « Bb mballa » trouve
-      // le patient dont le prénom est « Bb » et le nom « Mballa ».
-      const words: Prisma.PendingInvoiceWhereInput[] = search.split(/\s+/).filter(Boolean).map((word) => ({
-        OR: [
-          { customPatientName: { contains: word, mode: "insensitive" } },
-          { customPatientPhone: { contains: word } },
-          {
-            patient: {
-              user: {
-                OR: [
-                  { firstName: { contains: word, mode: "insensitive" } },
-                  { lastName: { contains: word, mode: "insensitive" } },
-                  { phone: { contains: word } },
-                ],
-              },
-            },
-          },
-        ],
-      }));
-      // Numéro de ticket (#0AE6F1, TCK-0AE6F1 : les 6 derniers caractères de l'identifiant, cf.
-      // ticketRef). Avec # ou TCK : le ticket seul ; 6 caractères nus (peut-être un bout de
-      // numéro de téléphone) : le ticket OU les noms / téléphones.
-      const ticket = search.match(/^(#|TCK-?)?\s*([0-9a-f]{6})$/i);
-      if (ticket) {
-        const ids = await invoiceIdsEndingWith(ticket[2]);
-        where.AND = ticket[1] ? [{ id: { in: ids } }] : [{ OR: [{ id: { in: ids } }, { AND: words }] }];
-      } else {
-        where.AND = words;
-      }
-    }
+    const searchWhere = await invoiceSearchWhere(options.search);
+    if (searchWhere) where.AND = searchWhere;
 
     const pageSize = Math.min(Math.max(options.pageSize ?? MAX_PAGE_SIZE, 1), MAX_PAGE_SIZE);
     const page = Math.max(options.page ?? 1, 1);
@@ -2566,7 +2576,7 @@ export async function listCaisseHistoryInvoices(
         },
         // Dernière activité d'abord (un ticket ancien payé aujourd'hui remonte) ; les tickets non
         // encore migrés (sans lastActivityAt) suivent, par date de création.
-        orderBy: [{ lastActivityAt: "desc" }, { createdAt: "desc" }],
+        orderBy: invoiceOrderBy(options.sort, HISTORY_SORTS, "activity"),
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),

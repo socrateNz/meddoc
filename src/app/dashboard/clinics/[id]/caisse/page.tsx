@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { listRegistersWithStatus } from "@/actions/registers";
 import { getPharmacyItems, listCaisseHistoryInvoices } from "@/actions/finance";
-import { listLabTestsForSale } from "@/actions/lab";
+import { listLabPartnersForSale, listLabTestsForSale } from "@/actions/lab";
 import { listRadiologyExamsForSale } from "@/actions/radiology";
 import CaisseView from "@/app/dashboard/caisse/caisse-view";
 import { redirect } from "next/navigation";
@@ -27,7 +27,7 @@ export default async function ClinicCaissePage({ params }: ClinicCaissePageProps
     redirect(`/dashboard/clinics/${clinicId}${can(activeUser, "pharmacy.access") ? "/pharmacie" : ""}`);
   }
 
-  const [registersRes, patients, clinicOrg, pharmacyItemsRes, historyRes, labTestsRes, services, imagingRes] = await Promise.all([
+  const [registersRes, patients, clinicOrg, pharmacyItemsRes, historyRes, labTestsRes, services, imagingRes, labPartnersRes] = await Promise.all([
     listRegistersWithStatus(clinicId),
     prisma.patient.findMany({
       where: { organizationId: clinicId },
@@ -45,6 +45,8 @@ export default async function ClinicCaissePage({ params }: ClinicCaissePageProps
       select: { id: true, name: true, consultationPrice: true },
     }),
     listRadiologyExamsForSale(clinicId),
+    // Partenaires réglés au guichet : prix partenaire des examens (cf. listLabPartnersForSale).
+    listLabPartnersForSale(clinicId),
   ]);
 
   const registers = registersRes.success ? registersRes.data || [] : [];
@@ -75,6 +77,7 @@ export default async function ClinicCaissePage({ params }: ClinicCaissePageProps
         patients={patients}
         pharmacyItems={pharmacyItems}
         labTests={labTestsRes.success ? labTestsRes.data : []}
+        labPartners={labPartnersRes.success ? labPartnersRes.data : []}
         services={services}
         imagingExams={imagingRes.success ? imagingRes.data : []}
       />

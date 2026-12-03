@@ -155,8 +155,52 @@ describe("listPendingInvoices — pagination et totaux du bandeau", () => {
     const res = await listPendingInvoices("org1", { page: 1, pageSize: 500 });
 
     expect(res).toMatchObject({ success: true, total: 42, page: 1, pageSize: 20 });
-    expect(res.summary).toEqual({ totalValue: 4000, totalPaid: 500, partialCount: 1 });
+    expect(res.summary).toEqual({ totalValue: 4000, totalPaid: 500, partialCount: 1, count: 2 });
     const pageCall = pendingInvoiceFindMany.mock.calls.find((c) => (c[0] as any).skip !== undefined);
     expect((pageCall![0] as any).take).toBe(20);
+  });
+
+  it("recherche et trie la liste, sans changer les totaux du bandeau", async () => {
+    const all = [{ id: "f1", status: "PENDING", items: [{ amount: 1000 }] }];
+    const pendingInvoiceFindMany = vi.fn(async (args: any) => (args.skip === undefined ? all : []));
+    const count = vi.fn(async (_args: any) => 0);
+    vi.doMock("@/lib/auth", () => ({ getCurrentUser: vi.fn(async () => ({ id: "c1", role: "CASHIER", organizationId: "org1", organization: { type: "CLINIC" } })) }));
+    vi.doMock("@/middlewares/auditLogger", () => ({ logAuditAction: vi.fn() }));
+    vi.doMock("next/cache", () => ({ revalidatePath: vi.fn() }));
+    vi.doMock("@/lib/db", () => ({
+      prisma: {
+        pendingInvoice: { findMany: pendingInvoiceFindMany, count },
+        financialTransaction: { findMany: vi.fn(async () => []) },
+      },
+    }));
+    const { listPendingInvoices } = await import("./finance");
+
+    const res = await listPendingInvoices("org1", { search: "mballa", sort: "oldest" });
+
+    const pageCall = pendingInvoiceFindMany.mock.calls.find((c) => (c[0] as any).skip !== undefined)![0] as any;
+    expect(pageCall.orderBy).toEqual([{ createdAt: "asc" }]);
+    expect(pageCall.where.AND).toHaveLength(1);
+    expect((count.mock.calls[0][0] as any).where.AND).toHaveLength(1);
+    // Le bandeau porte sur tous les tickets impayés, sans la recherche.
+    const allCall = pendingInvoiceFindMany.mock.calls.find((c) => (c[0] as any).skip === undefined)![0] as any;
+    expect(allCall.where.AND).toBeUndefined();
+    expect(res.summary?.count).toBe(1);
+  });
+
+  it("ignore un tri inconnu ou « derniers paiements » (sans objet pour des impayés)", async () => {
+    const pendingInvoiceFindMany = vi.fn(async () => []);
+    vi.doMock("@/lib/auth", () => ({ getCurrentUser: vi.fn(async () => ({ id: "c1", role: "CASHIER", organizationId: "org1", organization: { type: "CLINIC" } })) }));
+    vi.doMock("@/middlewares/auditLogger", () => ({ logAuditAction: vi.fn() }));
+    vi.doMock("next/cache", () => ({ revalidatePath: vi.fn() }));
+    vi.doMock("@/lib/db", () => ({
+      prisma: {
+        pendingInvoice: { findMany: pendingInvoiceFindMany, count: vi.fn(async () => 0) },
+        financialTransaction: { findMany: vi.fn(async () => []) },
+      },
+    }));
+    const { listPendingInvoices } = await import("./finance");
+    await listPendingInvoices("org1", { sort: "paid" });
+    const pageCall = (pendingInvoiceFindMany.mock.calls as any[]).find((c) => c[0].skip !== undefined)[0];
+    expect(pageCall.orderBy).toEqual([{ createdAt: "desc" }]);
   });
 });
