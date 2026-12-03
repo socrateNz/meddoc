@@ -35,7 +35,10 @@ export default async function HoldingsPage({ searchParams }: HoldingsPageProps) 
           </p>
         </div>
         <div className="animate-fade-up" style={{ animationDelay: "100ms" } as React.CSSProperties}>
-          <NewHoldingDialog />
+          <div className="flex flex-wrap gap-2">
+            <NewHoldingDialog standalone />
+            <NewHoldingDialog />
+          </div>
         </div>
       </div>
 
@@ -66,9 +69,16 @@ export default async function HoldingsPage({ searchParams }: HoldingsPageProps) 
                       {holding.plan === "ENTERPRISE" && <Crown className="h-3 w-3 mr-1 inline" />}
                       {holding.plan}
                     </Badge>
+                    {holding.standalone && (
+                      <Badge variant="outline" className="text-xs font-bold border-teal-500/30 text-teal-700 bg-teal-500/10 dark:text-teal-400">
+                        Établissement indépendant
+                      </Badge>
+                    )}
                   </h3>
                   <div className="flex items-center gap-4 mt-2 text-sm text-slate-500">
-                    <span className="flex items-center gap-1.5"><Building2 className="h-4 w-4" /> {holding._count.children} cliniques</span>
+                    {!holding.standalone && (
+                      <span className="flex items-center gap-1.5"><Building2 className="h-4 w-4" /> {holding._count.children} cliniques</span>
+                    )}
                     <span className="flex items-center gap-1.5"><Users className="h-4 w-4" /> {holding._count.users} utilisateurs</span>
                     <span className="flex items-center gap-1.5"><Activity className="h-4 w-4" /> {holding._count.patients} patients</span>
                   </div>

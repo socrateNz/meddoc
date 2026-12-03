@@ -89,7 +89,10 @@ const formSchema = z.object({
   nextPaymentDate: z.string().optional(),
 });
 
-export default function NewHoldingDialog() {
+// standalone : « Établissement indépendant » — un hôpital seul, sans groupe. Même formulaire (forfait,
+// prix de la licence, administrateur) ; la holding est créée avec sa clinique unique et masquée à
+// son administrateur (cf. Organization.standalone).
+export default function NewHoldingDialog({ standalone = false }: { standalone?: boolean }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   // Une fois la holding créée, le dialogue bascule sur un écran de confirmation permettant de
@@ -131,6 +134,7 @@ export default function NewHoldingDialog() {
       ...data,
       licenseExpiresAt,
       paymentAmount,
+      standalone,
       paymentFrequency: paymentAmount !== null ? (data.paymentFrequency || "MONTHLY") : null,
       installmentsCount: data.paymentPlan === "INSTALLMENTS" && data.installmentsCount ? Number(data.installmentsCount) : null,
       nextPaymentDate: data.nextPaymentDate ? new Date(data.nextPaymentDate) : null,
@@ -139,7 +143,7 @@ export default function NewHoldingDialog() {
     if (response.error) {
       toast.error(response.error);
     } else {
-      toast.success("Holding créée avec succès !");
+      toast.success(standalone ? "Établissement créé avec succès !" : "Holding créée avec succès !");
       setCreatedHolding(response.holding);
       setCreatedAdmin({ name: `${data.adminFirstName} ${data.adminLastName}`, email: data.adminEmail });
     }
@@ -159,9 +163,9 @@ export default function NewHoldingDialog() {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button className="gap-2" />}>
+      <DialogTrigger render={<Button className="gap-2" variant={standalone ? "outline" : "default"} />}>
         <Plus className="h-4 w-4" />
-        Nouvelle Holding
+        {standalone ? "Établissement indépendant" : "Nouvelle Holding"}
       </DialogTrigger>
 
       <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
@@ -170,10 +174,10 @@ export default function NewHoldingDialog() {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-emerald-600">
                 <CheckCircle2 className="h-5 w-5" />
-                Holding créée avec succès
+                {standalone ? "Établissement créé avec succès" : "Holding créée avec succès"}
               </DialogTitle>
               <DialogDescription>
-                <strong>{createdHolding.name + " "}</strong> a été créée. Vous pouvez télécharger la facture d&apos;abonnement
+                <strong>{createdHolding.name + " "}</strong> {standalone ? "a été créé." : "a été créée."} Vous pouvez télécharger la facture d&apos;abonnement
                 (avec les emplacements de signature pour les deux parties) dès maintenant.
               </DialogDescription>
             </DialogHeader>
@@ -198,13 +202,21 @@ export default function NewHoldingDialog() {
             </div>
           </>
         ) : (
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 py-4">
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+            <DialogHeader>
+              <DialogTitle>{standalone ? "Nouvel établissement indépendant" : "Nouvelle holding"}</DialogTitle>
+              <DialogDescription>
+                {standalone
+                  ? "Un hôpital ou une clinique seul, sans groupe : son compte, sa licence et ses données lui sont propres. Son administrateur arrive directement dans son établissement."
+                  : "Un groupe qui gère une ou plusieurs cliniques sous une même licence."}
+              </DialogDescription>
+            </DialogHeader>
             <div className="space-y-4">
-              <h3 className="text-sm font-medium text-slate-500">Informations de la Holding</h3>
+              <h3 className="text-sm font-medium text-slate-500">{standalone ? "Informations de l'établissement" : "Informations de la Holding"}</h3>
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="name">Nom de la Holding *</Label>
-                  <Input id="name" {...register("name")} placeholder="ex: Groupe Santé ABC" />
+                  <Label htmlFor="name">{standalone ? "Nom de l'établissement *" : "Nom de la Holding *"}</Label>
+                  <Input id="name" {...register("name")} placeholder={standalone ? "ex: Hôpital Saint-Luc" : "ex: Groupe Santé ABC"} />
                   {errors.name && <p className="text-xs text-red-500">{errors.name.message}</p>}
                 </div>
                 <div className="space-y-2">
@@ -250,7 +262,7 @@ export default function NewHoldingDialog() {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="paymentAmount">Montant du forfait (FCFA)</Label>
+                  <Label htmlFor="paymentAmount">Prix de la licence (FCFA)</Label>
                   <Input
                     id="paymentAmount"
                     type="number"
@@ -322,7 +334,7 @@ export default function NewHoldingDialog() {
                 </div>
                 <div className="space-y-2 md:col-span-2">
                   <Label htmlFor="adminEmail">Email de connexion *</Label>
-                  <Input id="adminEmail" type="email" {...register("adminEmail")} placeholder="admin@holding.com" />
+                  <Input id="adminEmail" type="email" {...register("adminEmail")} placeholder={standalone ? "admin@hopital.com" : "admin@holding.com"} />
                   {errors.adminEmail && <p className="text-xs text-red-500">{errors.adminEmail.message}</p>}
                   <p className="text-xs text-slate-500">Un mot de passe par défaut sera généré et l'utilisateur devra le changer.</p>
                 </div>
@@ -333,7 +345,7 @@ export default function NewHoldingDialog() {
               <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>Annuler</Button>
               <Button type="submit" disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Créer la Holding
+                {standalone ? "Créer l'établissement" : "Créer la Holding"}
               </Button>
             </div>
           </form>

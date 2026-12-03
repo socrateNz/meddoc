@@ -98,6 +98,8 @@ export async function createHolding(data: {
   paymentPlan?: PaymentPlan;
   installmentsCount?: number | null;
   nextPaymentDate?: Date | null;
+  // Établissement indépendant : crée aussi sa clinique unique, du même nom (cf. Organization.standalone).
+  standalone?: boolean;
 }) {
   try {
     createHoldingSchema.parse(data);
@@ -130,8 +132,16 @@ export async function createHolding(data: {
           paymentPlan: data.paymentPlan ?? "FULL",
           installmentsCount: data.paymentPlan === "INSTALLMENTS" ? data.installmentsCount ?? null : null,
           nextPaymentDate: data.nextPaymentDate ?? null,
+          ...(data.standalone ? { standalone: true, maxClinics: 1 } : {}),
         }
       });
+
+      // 1 bis. Établissement indépendant : sa clinique unique, où travaille tout son personnel.
+      if (data.standalone) {
+        await tx.organization.create({
+          data: { name: data.name, type: "CLINIC", parentId: newHolding.id },
+        });
+      }
 
       // 2. Create the first admin for this holding
       const hashedPassword = await bcrypt.hash("admin123", 10);

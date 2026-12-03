@@ -13,6 +13,8 @@ export const createHoldingSchema = z.object({
   paymentPlan: z.nativeEnum(PaymentPlan).optional(),
   installmentsCount: z.number().int().min(1, "Doit être au moins 1").nullable().optional(),
   nextPaymentDate: z.date().nullable().optional(),
+  // Établissement indépendant : la holding est créée avec sa clinique unique (cf. createHolding).
+  standalone: z.boolean().optional(),
 });
 
 export const updateHoldingSubscriptionSchema = z.object({

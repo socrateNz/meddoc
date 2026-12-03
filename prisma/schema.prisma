@@ -147,6 +147,12 @@ model Organization {
   maxClinics         Int                @default(1)
   maxUsers           Int                @default(10)
   isActive           Boolean            @default(true) // Permet à un ADMIN (holding) de suspendre une clinique
+  // Établissement indépendant (hôpital seul, sans groupe) : holding créée avec sa clinique unique
+  // (cf. createHolding). C'est elle qui porte la licence et cloisonne les données, comme pour un
+  // groupe, mais la couche « holding » est masquée à son administrateur (il arrive directement
+  // dans sa clinique) et aucune autre clinique ne peut y être ajoutée. Renseigné sur la holding
+  // uniquement ; facultatif (absent = holding classique).
+  standalone         Boolean?
 
   // Modules de la licence DÉSACTIVÉS pour cette holding (cf. src/lib/modules.ts) — liste vide =
   // tous les modules. Renseigné sur la holding uniquement, par le SUPER_ADMIN ; les cliniques

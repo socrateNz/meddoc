@@ -1,6 +1,7 @@
 "use server";
 
 import { can } from "@/lib/permissions-catalog";
+import { assertCanAddClinic } from "@/lib/license-limits";
 
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
@@ -60,6 +61,13 @@ export async function createClinic(data: { name: string }) {
     if (!user.organizationId) {
       throw new Error("User does not belong to a holding");
     }
+
+    const holding = await prisma.organization.findUnique({ where: { id: user.organizationId }, select: { standalone: true } });
+    if (holding?.standalone) {
+      throw new Error("Votre compte est un établissement indépendant : il ne comporte qu'une seule structure. Contactez-nous pour passer à un compte groupe.");
+    }
+    // Nombre maximal de cliniques de la licence (cf. src/lib/license-limits.ts).
+    await assertCanAddClinic(user.organizationId);
 
     const clinic = await prisma.organization.create({
       data: {

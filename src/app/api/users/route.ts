@@ -1,20 +1,9 @@
 import { NextResponse } from "next/server";
-import { UserService } from "@/services/UserService";
 import { rateLimitOrResponse } from "@/middlewares/rateLimiter";
 import { requireApiUser } from "@/lib/api-auth";
 import { parsePagination } from "@/lib/pagination";
 import { prisma } from "@/lib/db";
-import { z } from "zod";
-import { Role, Prisma } from "@prisma/client";
-
-const createUserSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-  firstName: z.string().min(2),
-  lastName: z.string().min(2),
-  role: z.nativeEnum(Role),
-  phone: z.string().optional(),
-});
+import { Prisma } from "@prisma/client";
 
 // Aucun hash de mot de passe ne doit jamais sortir de cette route.
 const PUBLIC_USER_FIELDS = {
@@ -55,23 +44,6 @@ export async function GET(req: Request) {
   }
 }
 
-export async function POST(req: Request) {
-  try {
-    const limited = await rateLimitOrResponse(req, 10, 60000);
-    if (limited) return limited;
-
-    const auth = await requireApiUser(["ADMIN"]);
-    if ("response" in auth) return auth.response;
-
-    const body = await req.json();
-    const data = createUserSchema.parse(body);
-
-    const newUser = await UserService.createUser(data);
-    return NextResponse.json(newUser, { status: 201 });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Données invalides", details: error.issues }, { status: 400 });
-    }
-    return NextResponse.json({ error: "Erreur lors de la création de l'utilisateur" }, { status: 500 });
-  }
-}
+// Pas de création de compte par cette API : elle passe par l'écran Équipe (createTeamMember, qui
+// contrôle le rôle, la clinique et la limite de la licence). L'ancien POST acceptait n'importe quel
+// rôle, y compris SUPER_ADMIN, sans organisation ni limite.

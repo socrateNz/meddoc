@@ -56,7 +56,7 @@ interface SidebarProps {
     phone: string | null;
     avatarUrl: string | null;
     organizationId?: string | null;
-    organization?: { type: string } | null;
+    organization?: { type: string; standalone?: boolean | null } | null;
     // Permissions effectives (cf. src/lib/permissions-server.ts), lues par can().
     permissions?: string[];
   } | null;
@@ -112,11 +112,16 @@ export default function Sidebar({ currentUser, unreadCounts, clinics = [], super
   const isHoldingUser = currentUser?.organization?.type === "HOLDING";
   const isClinicUser = currentUser?.organization?.type === "CLINIC";
 
+  // Établissement indépendant (cf. Organization.standalone) : sa clinique unique est toujours active.
+  const isStandalone = isHoldingUser && !!currentUser?.organization?.standalone;
+
   let activeClinicId = "";
   if (isClinicUser) {
     activeClinicId = currentUser?.organizationId || "";
   } else if (isHoldingUser && urlClinicId) {
     activeClinicId = urlClinicId;
+  } else if (isStandalone) {
+    activeClinicId = clinics[0]?.id || "";
   }
 
   // Dynamic Navigation Items based on the active clinic context
@@ -493,7 +498,7 @@ export default function Sidebar({ currentUser, unreadCounts, clinics = [], super
   };
 
   const renderClinicSwitcher = () => {
-    if (!isHoldingUser || clinics.length === 0) return null;
+    if (!isHoldingUser || isStandalone || clinics.length === 0) return null;
 
     return (
       <div className="mb-4 space-y-1.5">

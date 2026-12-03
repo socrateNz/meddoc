@@ -89,6 +89,12 @@ export default async function DashboardPage() {
     redirect(`/dashboard/clinics/${currentUser.organizationId}`);
   }
 
+  // Établissement indépendant : pas de vue « holding », on va directement dans la clinique.
+  if (currentUser.organization?.type === "HOLDING" && currentUser.organization.standalone) {
+    const clinic = await prisma.organization.findFirst({ where: { parentId: currentUser.organizationId, type: "CLINIC" }, select: { id: true }, orderBy: { createdAt: "asc" } });
+    if (clinic) redirect(`/dashboard/clinics/${clinic.id}`);
+  }
+
   const orgFilter: any = {};
   const isHoldingAdmin = currentUser.organization?.type === "HOLDING";
   const isSuperAdmin = currentUser.role === "SUPER_ADMIN";

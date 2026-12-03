@@ -3,6 +3,7 @@ import { PaginationNav, keepQuery } from "@/components/ui/pagination-nav";
 import { pageFromParam } from "@/lib/pagination";
 import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { prisma } from "@/lib/db";
 import Link from "next/link";
 import { Plus, Building2, Users, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,12 @@ export default async function ClinicsPage({ searchParams }: ClinicsPageProps) {
   // Protect the route: Only Holding Admins
   if (!user || user.role !== "ADMIN" || user.organization?.type !== "HOLDING") {
     redirect("/dashboard");
+  }
+
+  // Établissement indépendant : pas de vue « holding », on va directement dans la clinique.
+  if (user.organization?.type === "HOLDING" && user.organization.standalone) {
+    const clinic = await prisma.organization.findFirst({ where: { parentId: user.organizationId, type: "CLINIC" }, select: { id: true }, orderBy: { createdAt: "asc" } });
+    if (clinic) redirect(`/dashboard/clinics/${clinic.id}`);
   }
 
   const query = await searchParams;

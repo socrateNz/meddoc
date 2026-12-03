@@ -28,6 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { MODULES, MODULE_KEYS, enabledModulesFrom } from "@/lib/modules";
 import { STAFF_ROLE_LABELS } from "@/lib/staff-roles";
 import HoldingActionsMenu from "../holding-actions-menu";
+import DetachClinicDialog from "./detach-clinic-dialog";
 
 interface HoldingDetailPageProps {
   params: Promise<{ id: string }>;
@@ -159,6 +160,11 @@ export default async function HoldingDetailPage({ params }: HoldingDetailPagePro
                 {holding.plan === "ENTERPRISE" && <Crown className="h-3 w-3 mr-1 inline" />}
                 {PLAN_LABELS[holding.plan] ?? holding.plan}
               </Badge>
+              {holding.standalone && (
+                <Badge variant="outline" className="text-xs font-bold border-teal-500/30 text-teal-700 bg-teal-500/10 dark:text-teal-400">
+                  Établissement indépendant
+                </Badge>
+              )}
               <Badge variant="outline" className={`text-xs uppercase font-bold ${STATUS_STYLES[holding.subscriptionStatus] ?? ""}`}>
                 {STATUS_LABELS[holding.subscriptionStatus] ?? holding.subscriptionStatus}
               </Badge>
@@ -172,7 +178,7 @@ export default async function HoldingDetailPage({ params }: HoldingDetailPagePro
       </div>
 
       {/* Alertes */}
-      {(expiresIn !== null && expiresIn <= 30) || (nextPaymentIn !== null && nextPaymentIn <= 7) || totals.clinics > holding.maxClinics || totals.staff > holding.maxUsers ? (
+      {(expiresIn !== null && expiresIn <= 30) || (nextPaymentIn !== null && nextPaymentIn <= 7) || totals.clinics > holding.maxClinics || totals.activeStaff > holding.maxUsers ? (
         <div className="space-y-2">
           {expiresIn !== null && expiresIn <= 30 && (
             <div className={`rounded-lg border px-4 py-2.5 text-sm ${expiresIn < 0 ? "border-red-300 bg-red-50 text-red-700 dark:bg-red-950/30" : "border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950/30"}`}>
@@ -184,7 +190,7 @@ export default async function HoldingDetailPage({ params }: HoldingDetailPagePro
               {nextPaymentIn < 0 ? `Paiement en retard depuis le ${day(holding.nextPaymentDate)}.` : `Prochain paiement dans ${nextPaymentIn} jour(s) (${day(holding.nextPaymentDate)}).`}
             </div>
           )}
-          {(totals.clinics > holding.maxClinics || totals.staff > holding.maxUsers) && (
+          {(totals.clinics > holding.maxClinics || totals.activeStaff > holding.maxUsers) && (
             <div className="rounded-lg border border-red-300 bg-red-50 dark:bg-red-950/30 px-4 py-2.5 text-sm text-red-700">
               Les limites de la licence sont dépassées (voir « Utilisation de la licence »).
             </div>
@@ -233,7 +239,8 @@ export default async function HoldingDetailPage({ params }: HoldingDetailPagePro
         <Section title="Utilisation de la licence" icon={ShieldCheck}>
           <div className="space-y-5">
             <Usage label="Cliniques" used={totals.clinics} max={holding.maxClinics} />
-            <Usage label="Utilisateurs (personnel)" used={totals.staff} max={holding.maxUsers} />
+            {/* Comptes actifs : ce que compte la licence (cf. src/lib/license-limits.ts). */}
+            <Usage label="Utilisateurs actifs (personnel)" used={totals.activeStaff} max={holding.maxUsers} />
           </div>
           <div className="mt-6 grid grid-cols-2 gap-3 text-center">
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3">
@@ -283,6 +290,7 @@ export default async function HoldingDetailPage({ params }: HoldingDetailPagePro
                   <th className="px-3 py-2 font-medium text-right">Recettes 30 j</th>
                   <th className="px-3 py-2 font-medium text-right">Recettes totales</th>
                   <th className="px-5 py-2 font-medium text-right">Créée le</th>
+                  {!holding.standalone && <th className="px-3 py-2"><span className="sr-only">Actions</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -314,6 +322,12 @@ export default async function HoldingDetailPage({ params }: HoldingDetailPagePro
                     <td className="px-3 py-3 text-right whitespace-nowrap">{fcfa(c.income30)}</td>
                     <td className="px-3 py-3 text-right whitespace-nowrap">{fcfa(c.income)}</td>
                     <td className="px-5 py-3 text-right text-slate-500">{day(c.createdAt)}</td>
+                    {/* Faire de cette clinique un établissement indépendant (cf. src/actions/detach-clinic.ts). */}
+                    {!holding.standalone && (
+                      <td className="px-3 py-3 text-right">
+                        <DetachClinicDialog clinicId={c.id} clinicName={c.name} />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

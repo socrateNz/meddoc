@@ -112,6 +112,8 @@ export const getCurrentUser = cache(async function getCurrentUser() {
         organization: {
           select: {
             type: true,
+            // Établissement indépendant : la couche holding est masquée (cf. Organization.standalone).
+            standalone: true,
             isActive: true,
             logoUrl: true,
             phone: true,

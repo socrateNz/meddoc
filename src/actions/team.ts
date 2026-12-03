@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/db";
+import { assertCanAddUser, UNLICENSED_ROLES } from "@/lib/license-limits";
 import { getCurrentUser } from "@/lib/auth";
 import { logAuditAction } from "@/middlewares/auditLogger";
 import { toErrorMessage } from "@/lib/utils";
@@ -150,6 +151,9 @@ export async function createTeamMember(data: any) {
       const count = await prisma.clinicService.count({ where: { id: { in: serviceIds }, organizationId: targetOrgId ?? undefined } });
       if (count !== serviceIds.length) throw new Error("Service invalide pour cette clinique.");
     }
+
+    // Nombre maximal d'utilisateurs de la licence (cf. src/lib/license-limits.ts).
+    await assertCanAddUser(targetOrgId);
 
     const defaultPassword = "ChangeMe!123";
     const passwordHash = await bcrypt.hash(defaultPassword, 10);
@@ -350,6 +354,10 @@ export async function reactivateTeamMember(userId: string) {
     const target = await prisma.user.findUnique({ where: { id: userId } });
     if (!target) throw new Error("Utilisateur introuvable.");
     await assertCanManageStaffMember(activeUser, target);
+    // Un compte réactivé reprend une place de la licence.
+    if (!target.isActive && !(UNLICENSED_ROLES as readonly string[]).includes(target.role)) {
+      await assertCanAddUser(target.organizationId);
+    }
 
     const updatedUser = await prisma.user.update({
       where: { id: userId },
