@@ -235,7 +235,7 @@ interface FinanceViewProps {
   organizationId?: string;
   organizationName?: string;
   organizationLogoUrl?: string | null;
-  organizationContact?: { phone?: string | null; address?: string | null } | null;
+  organizationContact?: { phone?: string | null; address?: string | null; slogan?: string | null } | null;
   currentUserRole?: string;
   // Période du filtre global (cf. period-filter.tsx) : recettes, dépenses, bénéfice, journal et
   // sessions de caisse ne montrent que cette période.

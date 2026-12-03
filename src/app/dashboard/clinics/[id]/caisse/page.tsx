@@ -34,7 +34,7 @@ export default async function ClinicCaissePage({ params }: ClinicCaissePageProps
       include: { user: true },
       orderBy: { user: { lastName: "asc" } },
     }),
-    prisma.organization.findUnique({ where: { id: clinicId }, select: { name: true, logoUrl: true, phone: true, address: true } }),
+    prisma.organization.findUnique({ where: { id: clinicId }, select: { name: true, logoUrl: true, phone: true, address: true, slogan: true } }),
     getPharmacyItems(clinicId),
     listCaisseHistoryInvoices(clinicId),
     // Catalogues de la vente au guichet : examens (tarif maison) et consultations (tarif des services).

@@ -451,7 +451,7 @@ interface InvoicePDFProps {
   transaction: any;
   organizationName?: string;
   organizationLogoUrl?: string | null;
-  organizationContact?: { phone?: string | null; address?: string | null } | null;
+  organizationContact?: { phone?: string | null; address?: string | null; slogan?: string | null } | null;
   // Personne qui imprime / télécharge le reçu.
   printedBy?: string;
   format?: "thermal" | "a4";
@@ -560,6 +560,7 @@ Réduction -${formatFCFA(discount)}${item.discountReason ? ` (${item.discountRea
             <Text style={thermalStyles.receiptTitle}>*** REÇU DE CAISSE ***</Text>
             {organizationLogoUrl && <Image src={organizationLogoUrl} style={thermalStyles.logoImage} />}
             <Text style={thermalStyles.companyName}>{organizationName || "MEDDOC - CENTRE MÉDICAL"}</Text>
+            {organizationContact?.slogan ? <Text style={[thermalStyles.companySub, { fontStyle: "italic" }]}>{organizationContact.slogan}</Text> : null}
             {organizationContact?.address ? <Text style={thermalStyles.companySub}>{organizationContact.address}</Text> : null}
             {organizationContact?.phone ? <Text style={thermalStyles.companySub}>Tél : {organizationContact.phone}</Text> : null}
           </View>
@@ -667,6 +668,7 @@ Réduction -${formatFCFA(discount)}${item.discountReason ? ` (${item.discountRea
           <View style={a4Styles.clinicInfo}>
             {organizationLogoUrl && <Image src={organizationLogoUrl} style={a4Styles.logoImage} />}
             <Text style={a4Styles.companyName}>{organizationName || "MEDDOC - CENTRE MÉDICAL"}</Text>
+            {organizationContact?.slogan ? <Text style={[a4Styles.companySub, { fontStyle: "italic" }]}>{organizationContact.slogan}</Text> : null}
             {organizationContact?.address ? <Text style={a4Styles.companySub}>{organizationContact.address}</Text> : null}
             {organizationContact?.phone ? <Text style={a4Styles.companySub}>Tél : {organizationContact.phone}</Text> : null}
           </View>

@@ -120,6 +120,7 @@ export const getCurrentUser = cache(async function getCurrentUser() {
             logoUrl: true,
             phone: true,
             address: true,
+            slogan: true,
             subscriptionStatus: true,
             licenseExpiresAt: true,
             // Modules de la licence (cf. src/lib/modules.ts) : portés par la holding.

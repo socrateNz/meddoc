@@ -108,6 +108,8 @@ model Organization {
   // n'apparaît pas tant qu'elles ne sont pas renseignées dans les paramètres de la clinique).
   phone    String?
   address  String?
+  // Slogan de la clinique, imprimé sous son nom sur les tickets et factures (facultatif).
+  slogan   String?
   parentId String?        @db.ObjectId
   parent   Organization?  @relation("OrgHierarchy", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   children Organization[] @relation("OrgHierarchy")

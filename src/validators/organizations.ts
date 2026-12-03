@@ -19,4 +19,5 @@ export const updateClinicSchema = z.object({
   logoUrl: logoUrlSchema,
   phone: z.string().trim().max(60, "Numéro trop long.").optional().or(z.literal("")),
   address: z.string().trim().max(200, "Adresse trop longue.").optional().or(z.literal("")),
+  slogan: z.string().trim().max(120, "Slogan trop long (120 caractères au plus).").optional().or(z.literal("")),
 });

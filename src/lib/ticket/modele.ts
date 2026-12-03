@@ -22,6 +22,7 @@ export type ArticleTicket = {
 
 export type DonneesTicket = {
   etablissement: string;
+  slogan?: string | null;
   adresse?: string | null;
   telephone?: string | null;
   titreDocument: string; // « REÇU DE CAISSE », « FACTURE VENTE PHARMACIE »…
@@ -69,6 +70,7 @@ export function construireTicket(d: DonneesTicket): LigneTicket[] {
 
   // En-tête de l'établissement.
   ajouter({ type: "titre", texte: d.etablissement.toUpperCase() });
+  if (d.slogan) ajouter({ type: "centre", texte: d.slogan });
   if (d.adresse) ajouter({ type: "centre", texte: d.adresse });
   if (d.telephone) ajouter({ type: "centre", texte: `Tél : ${d.telephone}` });
   ajouter({ type: "vide" });

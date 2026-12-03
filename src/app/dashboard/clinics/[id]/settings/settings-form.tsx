@@ -44,7 +44,7 @@ export async function fileToResizedDataUrl(file: File, maxDim = 320): Promise<st
 }
 
 interface ClinicSettingsFormProps {
-  clinic: { id: string; name: string; logoUrl?: string | null; phone?: string | null; address?: string | null };
+  clinic: { id: string; name: string; logoUrl?: string | null; phone?: string | null; address?: string | null; slogan?: string | null };
   readOnly?: boolean;
 }
 
@@ -57,12 +57,14 @@ export default function ClinicSettingsForm({ clinic, readOnly = false }: ClinicS
   const [logoUrl, setLogoUrl] = useState(clinic.logoUrl || "");
   const [phone, setPhone] = useState(clinic.phone || "");
   const [address, setAddress] = useState(clinic.address || "");
+  const [slogan, setSlogan] = useState(clinic.slogan || "");
 
   const isDirty =
     name !== clinic.name ||
     logoUrl !== (clinic.logoUrl || "") ||
     phone !== (clinic.phone || "") ||
-    address !== (clinic.address || "");
+    address !== (clinic.address || "") ||
+    slogan !== (clinic.slogan || "");
 
   const handleLogoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -98,7 +100,7 @@ export default function ClinicSettingsForm({ clinic, readOnly = false }: ClinicS
 
     setIsSubmitting(true);
     try {
-      const { error } = await updateClinic(clinic.id, { name, logoUrl, phone, address });
+      const { error } = await updateClinic(clinic.id, { name, logoUrl, phone, address, slogan });
 
       if (error) {
         toast.error(error);
@@ -214,6 +216,18 @@ export default function ClinicSettingsForm({ clinic, readOnly = false }: ClinicS
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="ex : Quartier Louis, Libreville"
+                className="h-11 border-slate-200 dark:border-slate-700 bg-white/50 dark:bg-slate-950/50"
+                disabled={isSubmitting || readOnly}
+              />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="clinicSlogan" className="text-sm font-semibold">Slogan</Label>
+              <Input
+                id="clinicSlogan"
+                value={slogan}
+                onChange={(e) => setSlogan(e.target.value)}
+                placeholder="ex : Votre santé, notre priorité"
+                maxLength={120}
                 className="h-11 border-slate-200 dark:border-slate-700 bg-white/50 dark:bg-slate-950/50"
                 disabled={isSubmitting || readOnly}
               />

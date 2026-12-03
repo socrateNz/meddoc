@@ -5,6 +5,7 @@ import { ticketHtml } from "./html";
 
 export const TICKET_EXEMPLE: DonneesTicket = {
   etablissement: "Clinique Sainte-Thérèse de Yaoundé",
+  slogan: "Votre santé, notre priorité",
   adresse: "Rue 1.234, Bastos — Yaoundé",
   telephone: "+237 6 99 00 00 00",
   titreDocument: "REÇU DE CAISSE",
@@ -91,6 +92,7 @@ describe("ticket thermique", () => {
     expect(texte).toMatch(/Statut\s+Paiement partiel/);
     expect(texte).toMatch(/Nombre d'articles\s+6/);
     expect(texte).toContain("03/12/2026 09:21:20"); // heure de la clinique (UTC+1)
+    expect(lignes[1]).toEqual({ type: "centre", texte: "Votre santé, notre priorité" });
   });
 
   it("échappe le texte dans la page HTML", () => {

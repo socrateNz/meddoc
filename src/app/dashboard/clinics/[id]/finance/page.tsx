@@ -38,7 +38,7 @@ export default async function ClinicFinancePage({ params, searchParams }: Clinic
     getFinanceSummary(clinicId, periodInput),
     prisma.organization.findUnique({
       where: { id: clinicId },
-      select: { name: true, logoUrl: true, phone: true, address: true }
+      select: { name: true, logoUrl: true, phone: true, address: true, slogan: true }
     }),
     getStockValuation(clinicId),
     listCashSessions(clinicId, periodInput, { page: pageFromParam(rawParams.page) }),

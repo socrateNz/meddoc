@@ -65,7 +65,7 @@ interface CaisseViewProps {
   organizationId: string;
   organizationName?: string;
   organizationLogoUrl?: string | null;
-  organizationContact?: { phone?: string | null; address?: string | null } | null;
+  organizationContact?: { phone?: string | null; address?: string | null; slogan?: string | null } | null;
   currentUserId: string;
   currentUserRole?: string;
   patients: any[];

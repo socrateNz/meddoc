@@ -17,7 +17,7 @@ interface InvoiceModalProps {
   organizationName?: string;
   organizationLogoUrl?: string | null;
   // Téléphone / adresse de la clinique (Paramètres) — lignes omises s'ils ne sont pas renseignés.
-  organizationContact?: { phone?: string | null; address?: string | null } | null;
+  organizationContact?: { phone?: string | null; address?: string | null; slogan?: string | null } | null;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   triggerBtn?: React.ReactNode;
@@ -156,6 +156,7 @@ export default function InvoiceModal({ transaction, organizationName, organizati
   // Même ticket, pour l'imprimante thermique (ESC/POS en USB direct ou page 80 mm du navigateur).
   const ticketLines = construireTicket({
     etablissement: organizationName || "MEDDOC - CENTRE MÉDICAL",
+    slogan: organizationContact?.slogan,
     adresse: organizationContact?.address,
     telephone: organizationContact?.phone,
     titreDocument: docTitle,
@@ -254,6 +255,7 @@ export default function InvoiceModal({ transaction, organizationName, organizati
                   <img src={organizationLogoUrl} alt="" className="h-10 w-10 object-contain mx-auto" />
                 )}
                 <p className="text-xs font-extrabold uppercase text-slate-800">{organizationName || "MEDDOC - CENTRE MÉDICAL"}</p>
+                {organizationContact?.slogan && <p className="text-[10px] italic text-slate-700">{organizationContact.slogan}</p>}
                 {organizationContact?.address && <p className="text-[10px] text-slate-600">{organizationContact.address}</p>}
                 {organizationContact?.phone && <p className="text-[10px] text-slate-600">Tél : {organizationContact.phone}</p>}
               </div>
@@ -382,7 +384,7 @@ export default function InvoiceModal({ transaction, organizationName, organizati
                   )}
                   <div>
                     <h2 className="text-lg font-bold text-blue-700 uppercase tracking-tight">{organizationName || "ÉTABLISSEMENT MÉDICAL"}</h2>
-                    <p className="text-xs text-slate-500 mt-0.5">Plateforme de Gestion Médicale & Pharmacie</p>
+                    <p className="text-xs text-slate-500 mt-0.5">{organizationContact?.slogan || "Plateforme de Gestion Médicale & Pharmacie"}</p>
                   </div>
                 </div>
                 <div className="text-right">
