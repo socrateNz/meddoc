@@ -456,6 +456,13 @@ export default function Sidebar({ currentUser, unreadCounts, clinics = [], super
       permission: SECTION_PERMISSIONS["contact-messages"],
       section: "Plateforme",
     },
+    {
+      name: "Super admins",
+      href: "/dashboard/platform-admins",
+      icon: ShieldCheck,
+      permission: SECTION_PERMISSIONS["platform-admins"],
+      section: "Plateforme",
+    },
   ];
 
   // Ordre d'affichage des sections dans la sidebar (une section vide après filtrage par rôle

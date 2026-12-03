@@ -117,7 +117,8 @@ export const PERMISSIONS = {
   "team.manage": { group: "Administration", label: "Gérer l'équipe", roles: [...ADMIN_READ, "COORDINATOR"] },
   "integrations.read": { group: "Administration", label: "Voir les intégrations (HL7, FHIR)", roles: [...ADMIN_READ, "COORDINATOR"] },
   "integrations.manage": { group: "Administration", label: "Gérer les clés d'intégration", roles: ["COORDINATOR"] },
-  "audit.read": { group: "Administration", label: "Journal d'audit", roles: [...ADMIN_READ] },
+  // Super admin : journal de toute la plateforme (cf. getAuditLogs).
+  "audit.read": { group: "Administration", label: "Journal d'audit", roles: ["SUPER_ADMIN", ...ADMIN_READ] },
   "ai.use": { group: "Outils", label: "Assistant clinique IA", roles: [...ADMIN_READ, ...DOCTORS] },
   "ai.analyze": { group: "Outils", label: "Analyse IA d'un dossier", roles: [...ADMIN_READ, ...CLINICAL] },
   "ai.clinical": { group: "Outils", label: "Dictée et rédaction IA de consultation", roles: [...DOCTORS] },
@@ -206,6 +207,8 @@ export const SECTION_PERMISSIONS: Record<string, Permission> = {
   "audit-log": "audit.read",
   "contact-messages": "platform.contact",
   holdings: "platform.holdings",
+  // Comptes super admin de la plateforme (cf. src/actions/platform-admins.ts).
+  "platform-admins": "platform.holdings",
   messages: "messages.access",
   manual: "manual.access",
   notifications: "notifications.access",

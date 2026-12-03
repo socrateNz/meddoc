@@ -31,9 +31,10 @@ const LEGACY_SECTIONS: Record<string, string[]> = {
   // Étape 4 : l'ancienne page « Permissions » de la plateforme (réservée à l'ADMIN) est remplacée
   // par la gestion des rôles de la clinique, réservée au coordinateur.
   roles: ["COORDINATOR"],
-  "audit-log": ["ADMIN"],
+  "audit-log": ["ADMIN", "SUPER_ADMIN"],
   "contact-messages": ["SUPER_ADMIN"],
   holdings: ["SUPER_ADMIN"],
+  "platform-admins": ["SUPER_ADMIN"],
   messages: ["ADMIN", "COORDINATOR", "MEDECIN", "CAREGIVER", "LABORANTIN", "ACCUEIL", "PHARMACIST", "CASHIER", "COMPTABLE"],
   manual: ["SUPER_ADMIN", "ADMIN", "COORDINATOR", "MEDECIN", "CAREGIVER", "LABORANTIN", "ACCUEIL", "PHARMACIST", "CASHIER", "COMPTABLE", "FAMILY", "PATIENT"],
   notifications: ["SUPER_ADMIN", "ADMIN", "COORDINATOR", "MEDECIN", "CAREGIVER", "LABORANTIN", "ACCUEIL", "PHARMACIST", "CASHIER", "COMPTABLE"],

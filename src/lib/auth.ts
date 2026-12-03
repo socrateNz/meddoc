@@ -96,6 +96,8 @@ export const getCurrentUser = cache(async function getCurrentUser() {
       where: { id: payload.userId },
       select: {
         id: true,
+        // Compte désactivé : la session est coupée tout de suite, sans attendre l'expiration du jeton.
+        isActive: true,
         email: true,
         firstName: true,
         lastName: true,
@@ -154,6 +156,7 @@ export const getCurrentUser = cache(async function getCurrentUser() {
     }
 
     if (!user) return null;
+    if (user.isActive === false) return null;
     // Permissions effectives (rôle ajusté par la clinique, rôles additionnels) : lues par can()
     // dans toutes les actions, pages et API (cf. src/lib/permissions-catalog.ts).
     const permissions: string[] = await effectivePermissions(user as PermissionUser);

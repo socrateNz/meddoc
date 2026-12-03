@@ -14,6 +14,7 @@ interface AuditLogRow {
     lastName: string;
     email: string;
     role: string;
+    organization?: { name: string } | null;
   };
 }
 
@@ -59,6 +60,8 @@ export default function AuditLogTable({ logs }: { logs: AuditLogRow[] }) {
                     {log.user.lastName} {log.user.firstName}
                   </p>
                   <p className="text-xs text-muted-foreground">{log.user.email}</p>
+                  {log.user.organization?.name && <p className="text-xs text-muted-foreground/80">{log.user.organization.name}</p>}
+                  {log.user.role === "SUPER_ADMIN" && <p className="text-xs font-medium text-primary">Plateforme</p>}
                 </TableCell>
                 <TableCell>
                   <Badge variant="outline" className="font-mono text-xs">
