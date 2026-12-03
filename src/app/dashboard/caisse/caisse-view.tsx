@@ -727,7 +727,8 @@ export default function CaisseView({
                             )}
                           </div>
                           <p className="text-xs text-slate-500 mt-0.5">
-                            Créé le {formatDateTime(inv.createdAt)} • Total {formatFCFA(total)}
+                            Créé le {formatDateTime(inv.createdAt)}
+                            {inv.paidAt && ` • Payé le ${formatDateTime(inv.paidAt)}`} • Total {formatFCFA(total)}
                             {inv.status === "PARTIAL" && ` • Réglé ${formatFCFA(inv.amountPaid)} • Reste ${formatFCFA(total - inv.amountPaid)}`}
                             {inv.status === "CANCELLED" && (
                               ` • Encaissé ${formatFCFA(inv.amountPaid)}` +

@@ -2476,6 +2476,22 @@ export async function listPendingInvoices(organizationId?: string, options?: { p
   }
 }
 
+// Identifiants des tickets dont l'identifiant se termine par `suffix` (numéro de ticket affiché).
+// Prisma ne sait pas filtrer un ObjectId sur sa fin : petite agrégation MongoDB. Le filtre de
+// clinique est appliqué ensuite par la requête Prisma (where.id ∩ organisation).
+async function invoiceIdsEndingWith(suffix: string): Promise<string[]> {
+  const res = (await prisma.$runCommandRaw({
+    aggregate: "PendingInvoice",
+    pipeline: [
+      { $project: { s: { $toString: "$_id" } } },
+      { $match: { s: { $regex: `${suffix.toLowerCase()}$` } } },
+      { $limit: 50 },
+    ],
+    cursor: {},
+  })) as { cursor?: { firstBatch?: { s: string }[] } };
+  return (res.cursor?.firstBatch ?? []).map((d) => d.s);
+}
+
 // Historique complet des tickets de caisse de la clinique (tous statuts : PENDING, PARTIAL, PAID, CANCELLED)
 const HISTORY_STATUSES = ["PAID", "PARTIAL", "PENDING", "CANCELLED"] as const;
 
@@ -2505,25 +2521,35 @@ export async function listCaisseHistoryInvoices(
 
     const search = options.search?.trim();
     if (search) {
-      where.AND = [
-        {
-          OR: [
-            { customPatientName: { contains: search, mode: "insensitive" } },
-            { customPatientPhone: { contains: search } },
-            {
-              patient: {
-                user: {
-                  OR: [
-                    { firstName: { contains: search, mode: "insensitive" } },
-                    { lastName: { contains: search, mode: "insensitive" } },
-                    { phone: { contains: search } },
-                  ],
-                },
+      // Chaque mot doit se retrouver (nom, prénom, nom saisi ou téléphone) : « Bb mballa » trouve
+      // le patient dont le prénom est « Bb » et le nom « Mballa ».
+      const words: Prisma.PendingInvoiceWhereInput[] = search.split(/\s+/).filter(Boolean).map((word) => ({
+        OR: [
+          { customPatientName: { contains: word, mode: "insensitive" } },
+          { customPatientPhone: { contains: word } },
+          {
+            patient: {
+              user: {
+                OR: [
+                  { firstName: { contains: word, mode: "insensitive" } },
+                  { lastName: { contains: word, mode: "insensitive" } },
+                  { phone: { contains: word } },
+                ],
               },
             },
-          ],
-        },
-      ];
+          },
+        ],
+      }));
+      // Numéro de ticket (#0AE6F1, TCK-0AE6F1 : les 6 derniers caractères de l'identifiant, cf.
+      // ticketRef). Avec # ou TCK : le ticket seul ; 6 caractères nus (peut-être un bout de
+      // numéro de téléphone) : le ticket OU les noms / téléphones.
+      const ticket = search.match(/^(#|TCK-?)?\s*([0-9a-f]{6})$/i);
+      if (ticket) {
+        const ids = await invoiceIdsEndingWith(ticket[2]);
+        where.AND = ticket[1] ? [{ id: { in: ids } }] : [{ OR: [{ id: { in: ids } }, { AND: words }] }];
+      } else {
+        where.AND = words;
+      }
     }
 
     const pageSize = Math.min(Math.max(options.pageSize ?? MAX_PAGE_SIZE, 1), MAX_PAGE_SIZE);

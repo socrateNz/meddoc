@@ -7,13 +7,16 @@ const coordinator = { id: "coord1", role: "COORDINATOR", organizationId: "org1",
 function mockDb() {
   const findMany = vi.fn(async (_args: QueryArgs) => [] as unknown[]);
   const count = vi.fn(async (_args: QueryArgs) => 0);
+  // Recherche par numéro de ticket : identifiants dont la fin correspond.
+  const runCommandRaw = vi.fn(async (_cmd: unknown) => ({ cursor: { firstBatch: [{ s: "6650aa00000000000a0ae6f1" }] } }));
   vi.doMock("@/lib/db", () => ({
     prisma: {
       pendingInvoice: { findMany, count },
       financialTransaction: { findMany: vi.fn(async () => []) },
+      $runCommandRaw: runCommandRaw,
     },
   }));
-  return { findMany, count };
+  return { findMany, count, runCommandRaw };
 }
 
 beforeEach(() => {
@@ -90,5 +93,35 @@ describe("listCaisseHistoryInvoices — pagination côté serveur", () => {
       ])
     );
     expect(count.mock.calls[0][0].where).toEqual(where);
+  });
+
+  it("cherche chaque mot séparément (prénom + nom)", async () => {
+    const { findMany } = mockDb();
+    const { listCaisseHistoryInvoices } = await import("./finance");
+    await listCaisseHistoryInvoices("org1", { search: "Bb mballa" });
+    const where = findMany.mock.calls[0][0].where as { AND: Array<{ OR: unknown[] }> };
+    expect(where.AND).toHaveLength(2);
+    expect(where.AND[0].OR).toContainEqual({ customPatientName: { contains: "Bb", mode: "insensitive" } });
+    expect(where.AND[1].OR).toContainEqual({ customPatientName: { contains: "mballa", mode: "insensitive" } });
+  });
+
+  it("trouve un ticket par son numéro (#0AE6F1 ou TCK-0AE6F1)", async () => {
+    for (const search of ["#0AE6F1", "TCK-0AE6F1"]) {
+      const { findMany, runCommandRaw } = mockDb();
+      const { listCaisseHistoryInvoices } = await import("./finance");
+      await listCaisseHistoryInvoices("org1", { search });
+      expect(JSON.stringify(runCommandRaw.mock.calls[0][0])).toContain("0ae6f1$");
+      expect(findMany.mock.calls[0][0].where).toMatchObject({ organizationId: "org1", AND: [{ id: { in: ["6650aa00000000000a0ae6f1"] } }] });
+      vi.resetModules();
+    }
+  });
+
+  it("6 caractères sans préfixe : le ticket OU un bout de nom / téléphone", async () => {
+    const { findMany } = mockDb();
+    const { listCaisseHistoryInvoices } = await import("./finance");
+    await listCaisseHistoryInvoices("org1", { search: "699244" });
+    const where = findMany.mock.calls[0][0].where as { AND: Array<{ OR: Array<Record<string, unknown>> }> };
+    expect(where.AND[0].OR[0]).toEqual({ id: { in: ["6650aa00000000000a0ae6f1"] } });
+    expect(where.AND[0].OR[1]).toHaveProperty("AND");
   });
 });
