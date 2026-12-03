@@ -95,6 +95,13 @@ describe("listCaisseHistoryInvoices — pagination côté serveur", () => {
     expect(count.mock.calls[0][0].where).toEqual(where);
   });
 
+  it("trie par dernière activité (paiement, clôture...) puis par date de création", async () => {
+    const { findMany } = mockDb();
+    const { listCaisseHistoryInvoices } = await import("./finance");
+    await listCaisseHistoryInvoices("org1");
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: [{ lastActivityAt: "desc" }, { createdAt: "desc" }] }));
+  });
+
   it("cherche chaque mot séparément (prénom + nom)", async () => {
     const { findMany } = mockDb();
     const { listCaisseHistoryInvoices } = await import("./finance");

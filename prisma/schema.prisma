@@ -1489,6 +1489,11 @@ model PendingInvoice {
   payments FinancialTransaction[]
 
   createdAt                 DateTime  @default(now())
+  // Dernière activité de caisse : création, règlement (même partiel), réduction, clôture,
+  // changement de statut. Tri de l'historique des tickets (cf. listCaisseHistoryInvoices) : un
+  // ticket ancien payé aujourd'hui remonte en tête. Posée à la création (défaut) puis par chaque
+  // action de caisse. Les tickets antérieurs : scripts/migrate-invoice-last-activity.mjs.
+  lastActivityAt            DateTime? @default(now())
   paidAt                    DateTime? // posé uniquement au moment où le solde atteint zéro (status -> PAID)
   // Posé uniquement quand TOUTES les lignes PHARMACY du panier sont intégralement remises (plus
   // aucun reste sur aucune ligne) ET que les consommables labo, s'il y en a, sont réglés — jamais

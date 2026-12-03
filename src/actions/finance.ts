@@ -796,6 +796,7 @@ async function payPendingInvoiceOnce(
       data: {
         status: nowFullyPaid ? "PAID" : "PARTIAL",
         items: currentItems,
+        lastActivityAt: new Date(),
         cashSessionId: session.id,
         ...(nowFullyPaid ? { paidAt: new Date() } : {}),
       },
@@ -991,7 +992,7 @@ export async function applyInvoiceDiscount(data: { pendingInvoiceId: string; dis
     const newTotal = items.reduce((sum, it) => sum + Number(it.amount || 0), 0);
     const updated = await prisma.pendingInvoice.update({
       where: { id: pending.id },
-      data: { items, ...(newTotal <= 0 ? { status: "PAID", paidAt: new Date() } : {}) },
+      data: { items, lastActivityAt: new Date(), ...(newTotal <= 0 ? { status: "PAID", paidAt: new Date() } : {}) },
     });
 
     await logAuditAction(activeUser.id, "APPLY_INVOICE_DISCOUNT", "PendingInvoice", pending.id, {
@@ -1419,7 +1420,7 @@ export async function closeUnpaidInvoice(pendingInvoiceId: string) {
 
     const updated = await prisma.pendingInvoice.update({
       where: { id: pendingInvoiceId },
-      data: { status: "CANCELLED", closedAt: new Date(), closedById: activeUser.id },
+      data: { status: "CANCELLED", closedAt: new Date(), closedById: activeUser.id, lastActivityAt: new Date() },
     });
     await accountSafely("Créance abandonnée", pending.organizationId, () => postInvoiceWriteOff(pendingInvoiceId));
 
@@ -1541,6 +1542,7 @@ export async function changeInvoiceStatus(data: {
 
       const updateData: any = {
         status: data.newStatus,
+        lastActivityAt: new Date(),
       };
 
       if (data.newStatus === "PENDING") {
@@ -2562,7 +2564,9 @@ export async function listCaisseHistoryInvoices(
           patient: { include: { user: { select: { firstName: true, lastName: true, phone: true } } } },
           medicalRecord: { select: { title: true, createdAt: true } },
         },
-        orderBy: { createdAt: "desc" },
+        // Dernière activité d'abord (un ticket ancien payé aujourd'hui remonte) ; les tickets non
+        // encore migrés (sans lastActivityAt) suivent, par date de création.
+        orderBy: [{ lastActivityAt: "desc" }, { createdAt: "desc" }],
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),

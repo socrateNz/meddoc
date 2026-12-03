@@ -429,7 +429,7 @@ export async function updateSurgeryStatus(data: z.input<typeof statusSchema>) {
     if (input.action === "CANCEL" && surgery.pendingInvoiceId) {
       await prisma.pendingInvoice.updateMany({
         where: { id: surgery.pendingInvoiceId, status: "PENDING" },
-        data: { status: "CANCELLED", closedAt: now, closedById: activeUser.id },
+        data: { status: "CANCELLED", closedAt: now, closedById: activeUser.id, lastActivityAt: now },
       });
     }
 
