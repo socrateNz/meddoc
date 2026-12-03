@@ -8,6 +8,9 @@ import PDFDownloadButton from "@/components/pdf/pdf-download-button";
 import { displayPatientEmail } from "@/lib/patient-identity";
 import { cleanupPrint, printElement } from "@/lib/print-element";
 import { useCurrentUserName } from "@/components/permissions-provider";
+import ImprimerTicketButton from "@/components/ticket/imprimer-ticket-button";
+import { construireTicket } from "@/lib/ticket/modele";
+import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/lib/accounting/plan";
 
 interface InvoiceModalProps {
   transaction: any;
@@ -143,6 +146,40 @@ export default function InvoiceModal({ transaction, organizationName, organizati
   // Clôturé côté caisse (cf. closeUnpaidInvoice) : le solde restant est abandonné, pas juste "pas
   // encore payé" — affiché en rouge plutôt qu'en ambre pour marquer cette différence.
   const isCancelled = transaction.status === "CANCELLED";
+
+  // Moyen de règlement enregistré (absent sur les anciennes transactions : espèces).
+  const paymentLabel = PAYMENT_METHOD_LABELS[transaction.paymentMethod as PaymentMethod] ?? "Espèces";
+  const clientName = transaction.patient?.user
+    ? `${transaction.patient.user.lastName} ${transaction.patient.user.firstName}`
+    : transaction.customPatientName || (transaction.customPatientPhone ? "Client comptant" : null);
+
+  // Même ticket, pour l'imprimante thermique (ESC/POS en USB direct ou page 80 mm du navigateur).
+  const ticketLines = construireTicket({
+    etablissement: organizationName || "MEDDOC - CENTRE MÉDICAL",
+    adresse: organizationContact?.address,
+    telephone: organizationContact?.phone,
+    titreDocument: docTitle,
+    numero: invoiceNum,
+    date: rawDate,
+    caissier: transaction.recordedBy ? `${transaction.recordedBy.firstName ?? ""} ${transaction.recordedBy.lastName ?? ""}`.trim() : null,
+    imprimePar: printedBy,
+    client: clientName,
+    telephoneClient: transaction.patient?.user ? null : transaction.customPatientPhone,
+    articles: itemList.map((item) => ({
+      description: item.description,
+      quantite: Number(item.quantity) || 1,
+      prixUnitaire: Number(item.unitPrice) || Number(item.amount) || 0,
+      montant: Number(item.amount) || 0,
+      reduction: Number(item.discount) || 0,
+      motifReduction: item.discountReason,
+    })),
+    totalFacture: hasRemainingDue ? Number(transaction.invoiceTotalAmount) : null,
+    regle: hasRemainingDue ? Number(transaction.amount) : null,
+    reste: hasRemainingDue ? Number(transaction.remainingDue) : null,
+    annule: isCancelled,
+    moyenPaiement: paymentLabel,
+    pharmacie: hasPharmacyItem,
+  });
 
   const handlePrint = () => {
     const receipt = document.getElementById("printable-receipt");
@@ -303,7 +340,7 @@ export default function InvoiceModal({ transaction, organizationName, organizati
                 )}
                 <div className="flex justify-between text-[10px] text-slate-700 font-semibold">
                   <span>MODE PAIEMENT:</span>
-                  <span>ESPECES / CAISSE</span>
+                  <span className="uppercase">{paymentLabel}</span>
                 </div>
               </div>
 
@@ -377,7 +414,7 @@ export default function InvoiceModal({ transaction, organizationName, organizati
                   <p className="font-bold text-slate-900">
                     {transaction.recordedBy ? `${transaction.recordedBy.firstName} ${transaction.recordedBy.lastName}` : "Personnel de caisse"}
                   </p>
-                  <p className="text-slate-500">Mode : Espèces / Caisse Directe</p>
+                  <p className="text-slate-500">Mode : {paymentLabel}</p>
                   {printedBy && <p className="text-slate-500">Imprimé par : {printedBy}</p>}
                 </div>
               </div>
@@ -448,7 +485,7 @@ export default function InvoiceModal({ transaction, organizationName, organizati
             Fermer
           </Button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-start gap-2">
             <PDFDownloadButton
               documentName={`Ticket_${invoiceNum}`}
               type="invoice"
@@ -458,13 +495,22 @@ export default function InvoiceModal({ transaction, organizationName, organizati
               size="default"
               className="rounded-xl border-slate-700 text-slate-200 hover:bg-slate-800"
             />
-            <Button
-              onClick={handlePrint}
-              className="gap-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl shadow-lg"
-            >
-              <Printer className="h-4 w-4" />
-              Imprimer Ticket ({viewFormat === "thermal" ? "80mm" : "A4"})
-            </Button>
+            {viewFormat === "thermal" ? (
+              <ImprimerTicketButton
+                lignes={ticketLines}
+                label="Imprimer le ticket (80mm)"
+                tone="dark"
+                className="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl shadow-lg"
+              />
+            ) : (
+              <Button
+                onClick={handlePrint}
+                className="gap-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl shadow-lg"
+              >
+                <Printer className="h-4 w-4" />
+                Imprimer Ticket (A4)
+              </Button>
+            )}
           </div>
         </div>
       </DialogContent>
