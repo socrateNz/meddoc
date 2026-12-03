@@ -48,7 +48,9 @@ export default function DetachClinicDialog({ clinicId, clinicName }: { clinicId:
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ id: string; name: string; email: string } | null>(null);
+  const [done, setDone] = useState<{ id: string; name: string; email: string; existing: boolean } | null>(null);
+  // Administrateur : id d'un responsable existant de la clinique, ou "new" pour créer un compte.
+  const [adminChoice, setAdminChoice] = useState<string>("new");
 
   const [name, setName] = useState(clinicName);
   const [plan, setPlan] = useState("BASIC");
@@ -77,6 +79,8 @@ export default function DetachClinicDialog({ clinicId, clinicName }: { clinicId:
     }
     setPreview(res.data);
     setPlan(res.data.holding.plan);
+    // Un responsable est déjà en place : proposé par défaut plutôt qu'un nouveau compte.
+    setAdminChoice(res.data.adminCandidates[0]?.id ?? "new");
   };
 
   const hasWarnings =
@@ -100,16 +104,16 @@ export default function DetachClinicDialog({ clinicId, clinicName }: { clinicId:
       paymentAmount: amount,
       paymentFrequency: frequency as "MONTHLY" | "YEARLY",
       nextPaymentDate: nextPayment ? new Date(nextPayment) : null,
-      adminFirstName: firstName,
-      adminLastName: lastName,
-      adminEmail: email,
+      ...(adminChoice === "new"
+        ? { adminFirstName: firstName, adminLastName: lastName, adminEmail: email }
+        : { adminUserId: adminChoice }),
     });
     setSaving(false);
-    if (res.error || !res.holding) {
+    if (res.error || !res.holding || !res.admin) {
       setError(res.error ?? "Le détachement a échoué.");
       return;
     }
-    setDone({ ...res.holding, email: email.trim().toLowerCase() });
+    setDone({ ...res.holding, ...res.admin });
     router.refresh();
   };
 
@@ -132,11 +136,20 @@ export default function DetachClinicDialog({ clinicId, clinicName }: { clinicId:
                   <strong>{done.name}</strong> a son propre compte. Son personnel continue de se connecter comme avant.
                 </DialogDescription>
               </DialogHeader>
-              <div className="rounded-lg border bg-muted/40 px-3 py-2.5 font-mono text-sm">
-                <p>email: <strong>{done.email}</strong></p>
-                <p>mot de passe: <strong>admin123</strong></p>
-              </div>
-              <p className="text-xs text-muted-foreground">Identifiants de son administrateur ; un nouveau mot de passe lui sera demandé à la première connexion.</p>
+              {done.existing ? (
+                <p className="text-sm">
+                  <strong>{done.email}</strong> en est maintenant l&apos;administrateur, avec ses identifiants habituels. S&apos;il est
+                  connecté, ses nouveaux droits s&apos;appliquent au plus tard à sa prochaine connexion.
+                </p>
+              ) : (
+                <>
+                  <div className="rounded-lg border bg-muted/40 px-3 py-2.5 font-mono text-sm">
+                    <p>email: <strong>{done.email}</strong></p>
+                    <p>mot de passe: <strong>admin123</strong></p>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Identifiants de son administrateur ; un nouveau mot de passe lui sera demandé à la première connexion.</p>
+                </>
+              )}
               <DialogFooter>
                 <Button variant="outline" onClick={() => setOpen(false)}>Fermer</Button>
                 <Button asChild><Link href={`/dashboard/holdings/${done.id}`}>Voir sa fiche</Link></Button>
@@ -250,6 +263,25 @@ export default function DetachClinicDialog({ clinicId, clinicName }: { clinicId:
 
                   <div className="space-y-2">
                     <p className="text-sm font-medium text-muted-foreground">Administrateur de l&apos;établissement</p>
+                    {preview.adminCandidates.length > 0 && (
+                      <div className="space-y-1.5">
+                        <SearchSelect id="detach-admin" value={adminChoice} onChange={(e) => setAdminChoice(e.target.value)} className="w-full">
+                          {preview.adminCandidates.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.firstName} {u.lastName} — {u.role === "ADMIN" ? "administrateur" : "coordinateur"} ({u.email})
+                            </option>
+                          ))}
+                          <option value="new">Créer un nouveau compte administrateur</option>
+                        </SearchSelect>
+                        {adminChoice !== "new" && (
+                          <p className="text-xs text-muted-foreground">
+                            Il garde son compte et ses identifiants, et devient administrateur de l&apos;établissement (gestion de
+                            l&apos;équipe, des rôles et des paramètres). S&apos;il était coordinateur, pensez à nommer un autre coordinateur si besoin.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    {adminChoice === "new" && (
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
                         <Label htmlFor="detach-first">Prénom *</Label>
@@ -264,6 +296,7 @@ export default function DetachClinicDialog({ clinicId, clinicName }: { clinicId:
                         <Input id="detach-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@hopital.com" />
                       </div>
                     </div>
+                    )}
                   </div>
 
                   <label className="flex items-start gap-2 text-sm">

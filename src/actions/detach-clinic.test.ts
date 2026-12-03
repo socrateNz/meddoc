@@ -9,14 +9,15 @@ const CLINIC = "a".repeat(24);
 const HOLDING = "b".repeat(24);
 const SIBLING = "c".repeat(24);
 
-type Options = { standalone?: boolean; movedMeanwhile?: boolean; emailTaken?: boolean; holdingLevelPatients?: number; heldElsewhereVisits?: number };
+type Options = { candidate?: Record<string, unknown> | null; standalone?: boolean; movedMeanwhile?: boolean; emailTaken?: boolean; holdingLevelPatients?: number; heldElsewhereVisits?: number };
 
 function mockDb(options: Options = {}) {
-  const { standalone = false, movedMeanwhile = false, emailTaken = false, holdingLevelPatients = 0, heldElsewhereVisits = 0 } = options;
+  const { candidate = null, standalone = false, movedMeanwhile = false, emailTaken = false, holdingLevelPatients = 0, heldElsewhereVisits = 0 } = options;
   const parent = { id: HOLDING, name: "Groupe commun", standalone, plan: "PREMIUM", subscriptionStatus: "ACTIVE", disabledModules: ["BLOC"], maxUsers: 50 };
   const orgCreate = vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: "d".repeat(24), ...data }));
   const orgUpdate = vi.fn(async () => ({}));
   const userCreate = vi.fn(async () => ({}));
+  const userUpdate = vi.fn(async () => ({}));
   const count = (fn?: (where: Record<string, unknown>) => number) => ({ count: vi.fn(async ({ where }: { where: Record<string, unknown> }) => (fn ? fn(where) : 0)) });
   const prisma: Record<string, unknown> = {
     organization: {
@@ -41,6 +42,8 @@ function mockDb(options: Options = {}) {
       findUnique: vi.fn(async () => (emailTaken ? { id: "other" } : null)),
       count: vi.fn(async () => 14),
       create: userCreate,
+      update: userUpdate,
+      findFirst: vi.fn(async () => candidate),
     },
     conversationParticipant: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(prisma)),
@@ -50,7 +53,7 @@ function mockDb(options: Options = {}) {
     prisma[m] = count();
   }
   vi.doMock("@/lib/db", () => ({ prisma }));
-  return { orgCreate, orgUpdate, userCreate };
+  return { orgCreate, orgUpdate, userCreate, userUpdate };
 }
 
 const INPUT = {
@@ -93,6 +96,35 @@ describe("detachClinic", () => {
     });
     expect(orgUpdate).toHaveBeenCalledWith({ where: { id: CLINIC }, data: { parentId: "d".repeat(24) } });
     expect((userCreate.mock.calls as unknown as [{ data: unknown }][])[0][0].data).toMatchObject({ email: "admin@saintluc.cm", role: "ADMIN", organizationId: "d".repeat(24), requiresPasswordChange: true });
+  });
+
+  it("nomme un responsable existant de la clinique au lieu de créer un compte", async () => {
+    const { userCreate, userUpdate } = mockDb({ candidate: { id: "u9", firstName: "Paul", lastName: "Ndi", email: "paul@etarcos.cm", role: "COORDINATOR" } });
+    const { detachClinic } = await import("./detach-clinic");
+    const res = await detachClinic({ clinicId: CLINIC, name: "Etarcos", plan: "BASIC", adminUserId: "f".repeat(24) });
+    expect(res.error).toBeNull();
+    expect(res.admin).toEqual({ email: "paul@etarcos.cm", existing: true });
+    expect(userCreate).not.toHaveBeenCalled();
+    expect(userUpdate).toHaveBeenCalledWith({
+      where: { id: "u9" },
+      data: { role: "ADMIN", organizationId: "d".repeat(24), extraRoleIds: [], serviceIds: [] },
+    });
+  });
+
+  it("refuse un responsable qui n'est pas de cette clinique", async () => {
+    const { orgCreate } = mockDb({ candidate: null });
+    const { detachClinic } = await import("./detach-clinic");
+    const res = await detachClinic({ clinicId: CLINIC, name: "Etarcos", plan: "BASIC", adminUserId: "f".repeat(24) });
+    expect(res.error).toMatch(/n'appartient pas/);
+    expect(orgCreate).not.toHaveBeenCalled();
+  });
+
+  it("exige les informations du nouvel administrateur sans responsable choisi", async () => {
+    const { orgCreate } = mockDb();
+    const { detachClinic } = await import("./detach-clinic");
+    const res = await detachClinic({ clinicId: CLINIC, name: "Etarcos", plan: "BASIC" });
+    expect(res.error).toBeTruthy();
+    expect(orgCreate).not.toHaveBeenCalled();
   });
 
   it("réservé au super admin", async () => {

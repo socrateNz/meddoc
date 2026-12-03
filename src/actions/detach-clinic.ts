@@ -78,6 +78,9 @@ const PATIENT_MODELS = [
   ["pendingInvoice", "Factures en attente"],
 ] as const;
 
+// Comptes de la clinique pouvant devenir l'administrateur de l'établissement indépendant.
+const ADMIN_CANDIDATE_ROLES = ["ADMIN", "COORDINATOR"] as const;
+
 // Patient facultatif (ex. vente au comptoir) : on ne compte pas les opérations sans patient.
 const NULLABLE_PATIENT = new Set<string>(["financialTransaction", "pendingInvoice"]);
 
@@ -115,7 +118,7 @@ export async function getDetachPreview(clinicId: string) {
     const clinic = await loadClinic(clinicId);
     const holdingId = clinic.parent.id;
 
-    const [siblings, patientRows, holdingUsers, clinicUsers, staffCount] = await Promise.all([
+    const [siblings, patientRows, holdingUsers, clinicUsers, staffCount, adminCandidates] = await Promise.all([
       prisma.organization.findMany({ where: { parentId: holdingId, id: { not: clinicId } }, select: { id: true } }),
       prisma.patient.findMany({ where: { organizationId: clinicId }, select: { id: true } }),
       prisma.user.findMany({
@@ -125,6 +128,13 @@ export async function getDetachPreview(clinicId: string) {
       }),
       prisma.user.findMany({ where: { organizationId: clinicId }, select: { id: true } }),
       prisma.user.count({ where: { organizationId: clinicId, role: { notIn: ["PATIENT", "FAMILY"] } } }),
+      // Responsables déjà en place dans la clinique, qui peuvent devenir l'administrateur de
+      // l'établissement indépendant au lieu de lui créer un nouveau compte.
+      prisma.user.findMany({
+        where: { organizationId: clinicId, role: { in: [...ADMIN_CANDIDATE_ROLES] }, isActive: true },
+        select: { id: true, firstName: true, lastName: true, email: true, role: true },
+        orderBy: [{ role: "asc" }, { lastName: "asc" }],
+      }),
     ]);
     const siblingIds = siblings.map((s) => s.id);
     const elsewhereIds = [holdingId, ...siblingIds];
@@ -185,6 +195,7 @@ export async function getDetachPreview(clinicId: string) {
         staffCount,
         patientCount: patientIds.length,
         holdingUsers,
+        adminCandidates,
         holdingLevel,
         heldElsewhere: heldElsewhere.filter((f) => f.count > 0),
         foreignHere: foreignHere.filter((f) => f.count > 0),
@@ -205,9 +216,17 @@ const detachSchema = z.object({
   paymentAmount: z.number().min(0, "Le prix doit être positif").nullable().optional(),
   paymentFrequency: z.nativeEnum(PaymentFrequency).nullable().optional(),
   nextPaymentDate: z.date().nullable().optional(),
-  adminFirstName: z.string().trim().min(2, "Prénom requis"),
-  adminLastName: z.string().trim().min(2, "Nom requis"),
-  adminEmail: z.string().trim().toLowerCase().email("Adresse email invalide"),
+  // Administrateur : un responsable déjà en place dans la clinique (adminUserId), OU un nouveau
+  // compte (prénom, nom, email).
+  adminUserId: z.string().regex(OBJECT_ID).optional(),
+  adminFirstName: z.string().trim().optional(),
+  adminLastName: z.string().trim().optional(),
+  adminEmail: z.string().trim().toLowerCase().optional(),
+}).superRefine((d, ctx) => {
+  if (d.adminUserId) return;
+  if (!d.adminFirstName || d.adminFirstName.length < 2) ctx.addIssue({ code: "custom", path: ["adminFirstName"], message: "Prénom de l'administrateur requis" });
+  if (!d.adminLastName || d.adminLastName.length < 2) ctx.addIssue({ code: "custom", path: ["adminLastName"], message: "Nom de l'administrateur requis" });
+  if (!d.adminEmail || !z.string().email().safeParse(d.adminEmail).success) ctx.addIssue({ code: "custom", path: ["adminEmail"], message: "Email de l'administrateur invalide" });
 });
 
 export async function detachClinic(input: z.input<typeof detachSchema>) {
@@ -216,11 +235,20 @@ export async function detachClinic(input: z.input<typeof detachSchema>) {
     const data = detachSchema.parse(input);
     const clinic = await loadClinic(data.clinicId);
 
-    const existing = await prisma.user.findUnique({ where: { email: data.adminEmail }, select: { id: true } });
-    if (existing) throw new Error("Un utilisateur avec cet email existe déjà.");
+    let promoted: { id: string; firstName: string; lastName: string; email: string; role: string } | null = null;
+    if (data.adminUserId) {
+      promoted = await prisma.user.findFirst({
+        where: { id: data.adminUserId, organizationId: clinic.id, role: { in: [...ADMIN_CANDIDATE_ROLES] }, isActive: true },
+        select: { id: true, firstName: true, lastName: true, email: true, role: true },
+      });
+      if (!promoted) throw new Error("Ce responsable n'appartient pas (ou plus) à cette clinique.");
+    } else {
+      const existing = await prisma.user.findUnique({ where: { email: data.adminEmail! }, select: { id: true } });
+      if (existing) throw new Error("Un utilisateur avec cet email existe déjà. Choisissez plutôt un responsable existant de la clinique.");
+    }
 
     const staffCount = await prisma.user.count({ where: { organizationId: clinic.id, role: { notIn: ["PATIENT", "FAMILY"] } } });
-    const passwordHash = await bcrypt.hash("admin123", 10);
+    const passwordHash = promoted ? null : await bcrypt.hash("admin123", 10);
 
     const holding = await prisma.$transaction(async (tx) => {
       // La clinique n'a pas changé de holding entre-temps (double clic, autre onglet).
@@ -248,18 +276,28 @@ export async function detachClinic(input: z.input<typeof detachSchema>) {
 
       await tx.organization.update({ where: { id: clinic.id }, data: { parentId: newHolding.id } });
 
-      await tx.user.create({
-        data: {
-          email: data.adminEmail,
-          passwordHash,
-          firstName: data.adminFirstName,
-          lastName: data.adminLastName,
-          role: "ADMIN",
-          organizationId: newHolding.id,
-          isActive: true,
-          requiresPasswordChange: true,
-        },
-      });
+      if (promoted) {
+        // Le responsable devient l'administrateur de l'établissement : même compte, mêmes
+        // identifiants, rattaché à la holding indépendante (d'où il gère sa clinique unique).
+        // Les rôles additionnels et services de la clinique ne s'appliquent plus à un administrateur.
+        await tx.user.update({
+          where: { id: promoted.id },
+          data: { role: "ADMIN", organizationId: newHolding.id, extraRoleIds: [], serviceIds: [] },
+        });
+      } else {
+        await tx.user.create({
+          data: {
+            email: data.adminEmail!,
+            passwordHash: passwordHash!,
+            firstName: data.adminFirstName!,
+            lastName: data.adminLastName!,
+            role: "ADMIN",
+            organizationId: newHolding.id,
+            isActive: true,
+            requiresPasswordChange: true,
+          },
+        });
+      }
 
       return newHolding;
     });
@@ -269,11 +307,16 @@ export async function detachClinic(input: z.input<typeof detachSchema>) {
       fromHoldingId: clinic.parent.id,
       fromHolding: clinic.parent.name,
       toHoldingId: holding.id,
+      admin: promoted ? { promotedUserId: promoted.id, previousRole: promoted.role } : { created: data.adminEmail },
     });
     revalidatePath("/dashboard/holdings");
     revalidatePath(`/dashboard/holdings/${clinic.parent.id}`);
-    return { holding: { id: holding.id, name: holding.name }, error: null };
+    return {
+      holding: { id: holding.id, name: holding.name },
+      admin: promoted ? { email: promoted.email, existing: true as const } : { email: data.adminEmail!, existing: false as const },
+      error: null,
+    };
   } catch (error) {
-    return { holding: null, error: toErrorMessage(error, "Le détachement a échoué.") };
+    return { holding: null, admin: null, error: toErrorMessage(error, "Le détachement a échoué.") };
   }
 }
