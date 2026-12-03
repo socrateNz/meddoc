@@ -2,11 +2,17 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const cashierUser = { id: "u1", role: "CASHIER", organizationId: "clinicA", organization: { type: "CLINIC" } };
 
+// Utilisateur connecté : un seul mock de @/lib/auth, dont chaque test change l'utilisateur.
+// (Re-mocker le module dans un test, par-dessus celui du beforeEach, n'était pas toujours pris
+// en compte sous Linux : la CI voyait encore la caissière.)
+const authState = vi.hoisted(() => ({ user: null as Record<string, unknown> | null }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => authState.user }));
+
 beforeEach(() => {
   vi.resetModules();
   vi.doMock("@/middlewares/auditLogger", () => ({ logAuditAction: vi.fn() }));
   vi.doMock("next/cache", () => ({ revalidatePath: vi.fn() }));
-  vi.doMock("@/lib/auth", () => ({ getCurrentUser: vi.fn(async () => cashierUser) }));
+  authState.user = cashierUser;
 });
 
 describe("openRegisterSession", () => {
@@ -121,7 +127,7 @@ describe("correctOpeningFloat", () => {
 
   it("laisse un COORDINATOR corriger même après que des transactions ont déjà été enregistrées", async () => {
     const coordinatorUser = { id: "u2", role: "COORDINATOR", organizationId: "clinicA", organization: { type: "CLINIC" } };
-    vi.doMock("@/lib/auth", () => ({ getCurrentUser: vi.fn(async () => coordinatorUser) }));
+    authState.user = coordinatorUser;
 
     const sessionUpdate = vi.fn(async ({ data }: any) => ({ id: "sess1", ...data }));
     vi.doMock("@/lib/db", () => ({

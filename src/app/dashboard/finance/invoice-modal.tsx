@@ -156,6 +156,7 @@ export default function InvoiceModal({ transaction, organizationName, organizati
   // Même ticket, pour l'imprimante thermique (ESC/POS en USB direct ou page 80 mm du navigateur).
   const ticketLines = construireTicket({
     etablissement: organizationName || "MEDDOC - CENTRE MÉDICAL",
+    logo: organizationLogoUrl,
     slogan: organizationContact?.slogan,
     adresse: organizationContact?.address,
     telephone: organizationContact?.phone,

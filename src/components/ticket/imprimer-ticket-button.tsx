@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import type { LigneTicket } from "@/lib/ticket/modele";
 import { encoderEscPos } from "@/lib/ticket/escpos";
 import { imprimerViaNavigateur } from "@/lib/ticket/html";
+import { rasteriserLogos } from "@/lib/ticket/raster";
 import {
   appairerImprimante,
   envoyerUsb,
@@ -68,7 +69,7 @@ export default function ImprimerTicketButton({ lignes, label = "Imprimer le tick
     try {
       if (usb.etat === "connectee") {
         try {
-          await envoyerUsb(usb.device, encoderEscPos(lignes));
+          await envoyerUsb(usb.device, encoderEscPos(lignes, await rasteriserLogos(lignes)));
           toast.success("Ticket envoyé à l'imprimante.");
           return;
         } catch (error) {

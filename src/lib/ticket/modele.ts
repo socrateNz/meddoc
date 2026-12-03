@@ -8,6 +8,7 @@ export type LigneTicket =
   | { type: "centre"; texte: string; gras?: boolean }
   | { type: "texte"; texte: string; gras?: boolean }
   | { type: "colonnes"; gauche: string; droite: string; gras?: boolean } // libellé à gauche, valeur à droite
+  | { type: "logo"; src: string } // image centrée (data URI ou URL), cf. raster.ts
   | { type: "separateur" }
   | { type: "vide" };
 
@@ -22,6 +23,7 @@ export type ArticleTicket = {
 
 export type DonneesTicket = {
   etablissement: string;
+  logo?: string | null;
   slogan?: string | null;
   adresse?: string | null;
   telephone?: string | null;
@@ -69,6 +71,7 @@ export function construireTicket(d: DonneesTicket): LigneTicket[] {
   const ajouter = (l: LigneTicket) => lignes.push(l);
 
   // En-tête de l'établissement.
+  if (d.logo) ajouter({ type: "logo", src: d.logo });
   ajouter({ type: "titre", texte: d.etablissement.toUpperCase() });
   if (d.slogan) ajouter({ type: "centre", texte: d.slogan });
   if (d.adresse) ajouter({ type: "centre", texte: d.adresse });

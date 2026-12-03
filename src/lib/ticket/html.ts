@@ -18,6 +18,8 @@ function ligneHtml(l: LigneTicket): string {
       return `<div class="texte${gras}">${echapper(l.texte)}</div>`;
     case "colonnes":
       return `<div class="colonnes${gras}"><span>${echapper(l.gauche)}</span><span class="droite">${echapper(l.droite)}</span></div>`;
+    case "logo":
+      return /^(data:image\/|https?:\/\/)/i.test(l.src) ? `<div class="logo"><img src="${echapper(l.src)}" alt=""></div>` : "";
     case "separateur":
       return `<div class="separateur"></div>`;
     case "vide":
@@ -45,6 +47,8 @@ export function ticketHtml(lignes: LigneTicket[]): string {
   .colonnes .droite { white-space: nowrap; text-align: right; }
   .separateur { border-top: 1px dashed #000; margin: 1.5mm 0; }
   .vide { height: 1em; }
+  .logo { text-align: center; margin-bottom: 1mm; }
+  .logo img { max-width: 36mm; max-height: 20mm; object-fit: contain; }
 </style>
 </head>
 <body>

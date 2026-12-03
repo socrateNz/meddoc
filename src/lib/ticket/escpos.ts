@@ -2,11 +2,13 @@
 // 48 colonnes, page de code PC850 (accents français).
 
 import type { LigneTicket } from "./modele";
+import type { ImageRaster } from "./raster";
 
 export const LARGEUR_COLONNES = 48;
 
 const ESC = 0x1b;
 const GS = 0x1d;
+const FS = 0x1c;
 const LF = 0x0a;
 
 // Unicode → PC850 (page de code 2 d'ESC t).
@@ -95,6 +97,8 @@ export function lignesTexte(l: LigneTicket, largeur: number = LARGEUR_COLONNES):
       return couperTexte(l.texte, largeur);
     case "colonnes":
       return lignesColonnes(l.gauche, l.droite, largeur);
+    case "logo":
+      return [];
     case "separateur":
       return ["-".repeat(largeur)];
     case "vide":
@@ -102,7 +106,22 @@ export function lignesTexte(l: LigneTicket, largeur: number = LARGEUR_COLONNES):
   }
 }
 
-export function encoderEscPos(lignes: LigneTicket[]): Uint8Array {
+// Hauteur max d'un bloc d'image (GS v 0) : les petites imprimantes ont une mémoire tampon réduite.
+const BANDE_IMAGE = 128;
+
+function encoderImage(cmd: (...b: number[]) => void, image: ImageRaster) {
+  const parLigne = image.largeur / 8;
+  for (let y = 0; y < image.hauteur; y += BANDE_IMAGE) {
+    const h = Math.min(BANDE_IMAGE, image.hauteur - y);
+    // GS v 0 m xL xH yL yH : image matricielle, x en octets par ligne, y en points.
+    cmd(GS, 0x76, 0x30, 0, parLigne & 0xff, parLigne >> 8, h & 0xff, h >> 8);
+    cmd(...image.donnees.subarray(y * parLigne, (y + h) * parLigne));
+  }
+}
+
+// images : logos déjà convertis en noir et blanc (cf. raster.ts), par src ; une ligne « logo »
+// sans image prête est ignorée.
+export function encoderEscPos(lignes: LigneTicket[], images: ReadonlyMap<string, ImageRaster> = new Map()): Uint8Array {
   const octets: number[] = [];
   const cmd = (...b: number[]) => octets.push(...b);
   const ecrire = (texte: string) => {
@@ -111,9 +130,21 @@ export function encoderEscPos(lignes: LigneTicket[]): Uint8Array {
   };
 
   cmd(ESC, 0x40); // ESC @ : initialisation
+  // FS . : quitte le mode chinois (double octet), actif par défaut sur les Xprinter : sans cela,
+  // chaque octet accentué était lu avec le suivant comme un caractère chinois (« Tél » → « T俵 »).
+  cmd(FS, 0x2e);
   cmd(ESC, 0x74, 2); // ESC t 2 : page de code PC850
 
   for (const l of lignes) {
+    if (l.type === "logo") {
+      const image = images.get(l.src);
+      if (image) {
+        cmd(ESC, 0x61, 1);
+        encoderImage(cmd, image);
+        cmd(LF);
+      }
+      continue;
+    }
     const centre = l.type === "titre" || l.type === "centre";
     const gras = l.type === "titre" || ("gras" in l && !!l.gras);
     cmd(ESC, 0x61, centre ? 1 : 0); // ESC a n : alignement
