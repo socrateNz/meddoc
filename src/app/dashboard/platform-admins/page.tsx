@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { listPlatformAdmins } from "@/actions/platform-admins";
+import { isPlatformOwner } from "@/lib/platform-owner";
 import { Badge } from "@/components/ui/badge";
 import NewPlatformAdminDialog from "./new-platform-admin-dialog";
 import PlatformAdminToggle from "./platform-admin-toggle";
@@ -16,6 +17,8 @@ export default async function PlatformAdminsPage() {
   if (!currentUser || currentUser.role !== "SUPER_ADMIN") redirect("/dashboard");
 
   const { data: admins, error } = await listPlatformAdmins();
+  // Seul le compte propriétaire crée, désactive ou réactive les super admins.
+  const isOwner = isPlatformOwner(currentUser);
 
   return (
     <div className="space-y-6">
@@ -29,8 +32,14 @@ export default async function PlatformAdminsPage() {
             Comptes de l&apos;équipe de la plateforme : accès total à toutes les holdings, licences et données.
           </p>
         </div>
-        <NewPlatformAdminDialog />
+        {isOwner && <NewPlatformAdminDialog />}
       </div>
+
+      {!isOwner && (
+        <p className="rounded-xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+          Seul le compte propriétaire de la plateforme peut créer, désactiver ou réactiver un super admin.
+        </p>
+      )}
 
       {error ? (
         <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>
@@ -69,7 +78,7 @@ export default async function PlatformAdminsPage() {
                     <td className="px-4 py-3 text-xs text-muted-foreground">{a.lastActiveAt ? dateTimeFmt.format(a.lastActiveAt) : "—"}</td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">{dateFmt.format(a.createdAt)}</td>
                     <td className="px-4 py-3 text-right">
-                      {a.id !== currentUser.id && <PlatformAdminToggle userId={a.id} name={`${a.firstName} ${a.lastName}`} isActive={a.isActive} />}
+                      {isOwner && a.id !== currentUser.id && <PlatformAdminToggle userId={a.id} name={`${a.firstName} ${a.lastName}`} isActive={a.isActive} />}
                     </td>
                   </tr>
                 ))}

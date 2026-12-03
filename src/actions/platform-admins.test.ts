@@ -29,7 +29,7 @@ const INPUT = { firstName: "Awa", lastName: "Diop", email: "Awa@MedDoc.cm", curr
 
 beforeEach(() => {
   vi.resetModules();
-  authState.user = { id: ME, role: "SUPER_ADMIN", organizationId: null };
+  authState.user = { id: ME, role: "SUPER_ADMIN", email: "SuperAdmin@meddoc.com", organizationId: null };
   vi.doMock("@/middlewares/auditLogger", () => ({ logAuditAction: vi.fn() }));
   vi.doMock("next/cache", () => ({ revalidatePath: vi.fn() }));
 });
@@ -62,6 +62,15 @@ describe("createPlatformAdmin", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("refusé à un super admin qui n'est pas le compte propriétaire", async () => {
+    authState.user = { id: ME, role: "SUPER_ADMIN", email: "autre@meddoc.com", organizationId: null };
+    const { create } = mockDb();
+    const { createPlatformAdmin } = await import("./platform-admins");
+    const res = await createPlatformAdmin(INPUT);
+    expect(res.error).toMatch(/propriétaire/);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("refuse un email déjà utilisé", async () => {
     const { create } = mockDb({ emailTaken: true });
     const { createPlatformAdmin } = await import("./platform-admins");
@@ -78,6 +87,15 @@ describe("setPlatformAdminActive", () => {
     const res = await setPlatformAdminActive(OTHER, false);
     expect(res.error).toBeNull();
     expect(update).toHaveBeenCalledWith({ where: { id: OTHER }, data: { isActive: false } });
+  });
+
+  it("refusé à un super admin qui n'est pas le compte propriétaire", async () => {
+    authState.user = { id: ME, role: "SUPER_ADMIN", email: "autre@meddoc.com", organizationId: null };
+    const { update } = mockDb();
+    const { setPlatformAdminActive } = await import("./platform-admins");
+    const res = await setPlatformAdminActive(OTHER, false);
+    expect(res.error).toMatch(/propriétaire/);
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("interdit de se désactiver soi-même", async () => {

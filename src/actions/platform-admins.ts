@@ -1,7 +1,7 @@
 "use server";
 
-// Comptes super admin (équipe de la plateforme) : liste, création, désactivation. Réservé aux
-// super admins. Créer un super admin donne un accès total à la plateforme : le mot de passe du
+// Comptes super admin (équipe de la plateforme) : liste (tout super admin), création et
+// désactivation (compte propriétaire seulement, cf. src/lib/platform-owner.ts). Créer un super admin donne un accès total à la plateforme : le mot de passe du
 // super admin connecté est redemandé, et le compte créé reçoit un mot de passe provisoire
 // aléatoire (affiché une seule fois) à changer à la première connexion.
 
@@ -13,10 +13,19 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { toErrorMessage } from "@/lib/utils";
 import { logAuditAction } from "@/middlewares/auditLogger";
+import { isPlatformOwner } from "@/lib/platform-owner";
 
 async function requireSuperAdmin() {
   const user = await getCurrentUser();
   if (!user || user.role !== "SUPER_ADMIN") throw new Error("Non autorisé.");
+  return user;
+}
+
+// Créer, désactiver ou réactiver un super admin : réservé au compte propriétaire de la plateforme
+// (cf. src/lib/platform-owner.ts). Les autres super admins voient seulement la liste.
+async function requirePlatformOwner() {
+  const user = await requireSuperAdmin();
+  if (!isPlatformOwner(user)) throw new Error("Seul le compte propriétaire de la plateforme peut gérer les super admins.");
   return user;
 }
 
@@ -58,7 +67,7 @@ const createSchema = z.object({
 
 export async function createPlatformAdmin(input: z.input<typeof createSchema>) {
   try {
-    const me = await requireSuperAdmin();
+    const me = await requirePlatformOwner();
     const data = createSchema.parse(input);
     await assertOwnPassword(me.id, data.currentPassword);
 
@@ -90,7 +99,7 @@ export async function createPlatformAdmin(input: z.input<typeof createSchema>) {
 
 export async function setPlatformAdminActive(userId: string, isActive: boolean) {
   try {
-    const me = await requireSuperAdmin();
+    const me = await requirePlatformOwner();
     if (!/^[a-f0-9]{24}$/i.test(userId)) throw new Error("Compte introuvable.");
     if (userId === me.id) throw new Error("Vous ne pouvez pas désactiver votre propre compte.");
     const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, email: true } });
