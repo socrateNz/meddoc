@@ -88,7 +88,7 @@ export const PERMISSIONS = {
   // --- Pharmacie, caisse, finance ---
   "pharmacy.access": { group: "Pharmacie", label: "Ouvrir la pharmacie", roles: [...ADMIN_READ, "COORDINATOR", "PHARMACIST"] },
   "pharmacy.catalog.read": { group: "Pharmacie", label: "Voir le catalogue des produits", roles: [...ADMIN_READ, "COORDINATOR", "PHARMACIST", "CASHIER"] },
-  "pharmacy.dispense": { group: "Pharmacie", label: "Remettre les médicaments", roles: ["PHARMACIST"] },
+  "pharmacy.dispense": { group: "Pharmacie", label: "Remettre les médicaments", roles: ["COORDINATOR", "PHARMACIST"] },
   "pharmacy.dispense.cancel": { group: "Pharmacie", label: "Annuler une remise", roles: ["COORDINATOR"] },
   "stock.read": { group: "Pharmacie", label: "Voir le stock et sa valeur", roles: [...ADMIN_READ, "COORDINATOR", "PHARMACIST", "COMPTABLE"] },
   "stock.write": { group: "Pharmacie", label: "Achats, inventaires, corrections de stock", roles: ["COORDINATOR", "PHARMACIST"] },

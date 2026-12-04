@@ -101,6 +101,7 @@ export default function CaisseView({
   organizationLogoUrl,
   organizationContact,
   currentUserId,
+  currentUserRole,
   patients,
   pharmacyItems,
   labTests = [],
@@ -169,6 +170,9 @@ export default function CaisseView({
   const canManageRegisters = useCan("register.structure");
   // Caissière qui est aussi pharmacienne : peut remettre les médicaments dès l'encaissement.
   const canDispense = useCan("pharmacy.dispense");
+  // Le coordinateur peut remettre les médicaments depuis la caisse, mais la case n'est pas cochée
+  // d'office pour lui : il dépanne souvent à la caisse alors que le patient passe ensuite à la pharmacie.
+  const dispenseByDefault = currentUserRole !== "COORDINATOR";
   const hasUndispensedPharmacy = (inv: any) =>
     !inv.dispensedAt && ((inv.items as any[]) || []).some((i) => i.type === "PHARMACY" && (Number(i.dispensedQuantity) || 0) < Number(i.quantity));
   const canManageStatus = useCan("invoices.manage");
@@ -434,7 +438,7 @@ export default function CaisseView({
 
                   {canOperate && (
                     <div className="flex flex-wrap gap-3">
-                      <CaisseCartDialog mode="sale" cashSessionId={selectedRegister.openSession.id} pharmacyItems={pharmacyItems} labTests={labTests} labPartners={labPartners} services={services} imagingExams={imagingExams} patients={patients} organizationId={organizationId} onSuccess={handleMutationSuccess} canDispense={canDispense} />
+                      <CaisseCartDialog mode="sale" cashSessionId={selectedRegister.openSession.id} pharmacyItems={pharmacyItems} labTests={labTests} labPartners={labPartners} services={services} imagingExams={imagingExams} patients={patients} organizationId={organizationId} onSuccess={handleMutationSuccess} canDispense={canDispense} dispenseByDefault={dispenseByDefault} />
                       <CaisseExpenseDialog cashSessionId={selectedRegister.openSession.id} organizationId={organizationId} onSuccess={handleMutationSuccess} />
                     </div>
                   )}
@@ -625,9 +629,10 @@ export default function CaisseView({
                             pendingInvoice={{ id: inv.id, invoiceTotalAmount, amountPaid: inv.amountPaid, patient: inv.patient, customPatientName: inv.customPatientName, customPatientPhone: inv.customPatientPhone }}
                             onSuccess={handleMutationSuccess}
                             canDispense={canDispense && hasUndispensedPharmacy(inv)}
+                            dispenseByDefault={dispenseByDefault}
                           />
                         ) : (
-                          <CaisseCartDialog mode="pay" cashSessionId={openSessionId} pharmacyItems={pharmacyItems} pendingInvoice={inv} onSuccess={handleMutationSuccess} canDispense={canDispense && hasUndispensedPharmacy(inv)} />
+                          <CaisseCartDialog mode="pay" cashSessionId={openSessionId} pharmacyItems={pharmacyItems} pendingInvoice={inv} onSuccess={handleMutationSuccess} canDispense={canDispense && hasUndispensedPharmacy(inv)} dispenseByDefault={dispenseByDefault} />
                         )
                       )}
                       {/* Actions secondaires (réduction, abandon du reste, correction du statut) : menu « … ». */}
@@ -825,6 +830,7 @@ export default function CaisseView({
                                 }}
                                 onSuccess={handleMutationSuccess}
                                 canDispense={canDispense && hasUndispensedPharmacy(inv)}
+                                dispenseByDefault={dispenseByDefault}
                               />
                             ) : (
                               <CaisseCartDialog
@@ -834,6 +840,7 @@ export default function CaisseView({
                                 pendingInvoice={inv}
                                 onSuccess={handleMutationSuccess}
                                 canDispense={canDispense && hasUndispensedPharmacy(inv)}
+                                dispenseByDefault={dispenseByDefault}
                               />
                             )
                           )}

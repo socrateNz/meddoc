@@ -76,7 +76,7 @@ const LEGACY_ACTIONS: Partial<Record<Permission, string[]>> = {
   "stock.read": ["ADMIN", "COORDINATOR", "PHARMACIST", "COMPTABLE"],
   "stock.write": ["COORDINATOR", "PHARMACIST"],
   "pharmacy.catalog.read": ["ADMIN", "COORDINATOR", "PHARMACIST", "CASHIER"],
-  "pharmacy.dispense": ["PHARMACIST"],
+  "pharmacy.dispense": ["COORDINATOR", "PHARMACIST"],
   "register.read": ["ADMIN", "COORDINATOR", "CASHIER", "PHARMACIST", "COMPTABLE"],
   "register.operate": ["COORDINATOR", "CASHIER", "PHARMACIST"],
   "invoices.manage": ["COORDINATOR", "ADMIN", "SUPER_ADMIN"],

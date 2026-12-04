@@ -83,7 +83,7 @@ function assertPharmacyCatalogReadRole(role: PermissionSubject) {
 
 function assertPharmacyDispenseRole(role: PermissionSubject) {
   if (!can(role, "pharmacy.dispense")) {
-    throw new Error("Non autorisé. Réservé aux pharmacien(ne)s.");
+    throw new Error("Non autorisé. Réservé aux pharmacien(ne)s et au coordinateur.");
   }
 }
 

@@ -31,13 +31,15 @@ interface RecordPaymentDialogProps {
   onSuccess: (transaction: any) => void;
   // Pharmacien qui encaisse et ticket dont des médicaments restent à remettre.
   canDispense?: boolean;
+  // Case « remis maintenant » cochée d'office (pharmacien) ou non (coordinateur qui dépanne à la caisse).
+  dispenseByDefault?: boolean;
 }
 
 // Ajoute une tranche sur une facture déjà PARTIAL — le panier est verrouillé depuis le premier
 // règlement (cf. payPendingInvoice), seul le montant de CE paiement reste à saisir.
-export default function RecordPaymentDialog({ cashSessionId, pendingInvoice, onSuccess, canDispense = false }: RecordPaymentDialogProps) {
+export default function RecordPaymentDialog({ cashSessionId, pendingInvoice, onSuccess, canDispense = false, dispenseByDefault = true }: RecordPaymentDialogProps) {
   const [open, setOpen] = useState(false);
-  const [dispenseNow, setDispenseNow] = useState(true);
+  const [dispenseNow, setDispenseNow] = useState(dispenseByDefault);
   const remainingDue = Math.max(0, pendingInvoice.invoiceTotalAmount - pendingInvoice.amountPaid);
   const [amountInput, setAmountInput] = useState(String(remainingDue));
   const { submitting: loading, guard } = useSubmitGuard();

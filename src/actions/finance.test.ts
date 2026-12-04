@@ -1139,9 +1139,9 @@ describe("dispensePendingInvoice", () => {
     expect(transactionFn).not.toHaveBeenCalled();
   });
 
-  it("refuse un COORDINATOR — la remise en pharmacie est réservée aux pharmacien(ne)s", async () => {
-    const coordinatorUser = { id: "coord1", role: "COORDINATOR", organizationId: "org1" };
-    authState.user = coordinatorUser;
+  it("refuse une CASHIER — la remise est réservée aux pharmacien(ne)s et au coordinateur", async () => {
+    const cashierUser = { id: "cash1", role: "CASHIER", organizationId: "org1" };
+    authState.user = cashierUser;
     vi.doMock("@/lib/db", () => ({ prisma: {} }));
 
     const { dispensePendingInvoice } = await import("./finance");

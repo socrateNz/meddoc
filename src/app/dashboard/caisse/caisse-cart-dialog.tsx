@@ -84,11 +84,13 @@ interface CaisseCartDialogProps {
   onSuccess: (transaction: any) => void;
   // Pharmacien qui encaisse : peut remettre les médicaments directement (cf. dispense-now.tsx).
   canDispense?: boolean;
+  // Case « remis maintenant » cochée d'office (pharmacien) ou non (coordinateur qui dépanne à la caisse).
+  dispenseByDefault?: boolean;
 }
 
-export default function CaisseCartDialog({ mode, cashSessionId, pharmacyItems, labTests, labPartners = [], services, imagingExams, patients = [], organizationId, pendingInvoice, onSuccess, canDispense = false }: CaisseCartDialogProps) {
+export default function CaisseCartDialog({ mode, cashSessionId, pharmacyItems, labTests, labPartners = [], services, imagingExams, patients = [], organizationId, pendingInvoice, onSuccess, canDispense = false, dispenseByDefault = true }: CaisseCartDialogProps) {
   const [open, setOpen] = useState(false);
-  const [dispenseNow, setDispenseNow] = useState(true);
+  const [dispenseNow, setDispenseNow] = useState(dispenseByDefault);
   const [cartItems, setCartItems] = useState<CartItem[]>(() => (mode === "pay" && pendingInvoice ? cartFromPending(pendingInvoice) : []));
   // Réduction par ligne : réservée au responsable (« invoices.discount »).
   const canDiscount = useCan("invoices.discount");
