@@ -68,6 +68,7 @@ describe("gardes des modules de la licence", () => {
     const { createCaisseSale } = await import("./finance");
     const res = await createCaisseSale({
       cashSessionId: ID,
+      customPatientPhone: "699 11 22 33",
       paymentMethod: "CASH",
       items: [{ type: "PHARMACY", pharmacyItemId: ID, description: "Paracétamol", quantity: 1, unitPrice: 500, amount: 500 }],
     } as never);

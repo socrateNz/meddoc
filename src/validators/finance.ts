@@ -72,6 +72,12 @@ export const payPendingInvoiceSchema = z.object({
   paymentMethod: z.enum(["CASH", "MOBILE", "CARD", "TRANSFER", "CHEQUE", "OTHER"]).optional(),
 });
 
+// Numéro joignable : au moins 8 chiffres, espaces, tirets, points et indicatif « + » tolérés.
+export function isValidClientPhone(phone: string | null | undefined): boolean {
+  const value = phone?.trim() ?? "";
+  return /^[+\d\s().-]+$/.test(value) && value.replace(/\D/g, "").length >= 8;
+}
+
 export const createCaisseSaleSchema = z.object({
   cashSessionId: z.string().min(1, "Aucune session de caisse ouverte."),
   items: z.array(invoiceItemSchema).min(1, "Le panier de facturation est vide"),
@@ -84,6 +90,11 @@ export const createCaisseSaleSchema = z.object({
   // crédit / paiement partiel : le solde restera dû sur la PendingInvoice créée.
   amountReceived: z.number().min(0).optional(),
   paymentMethod: z.enum(["CASH", "MOBILE", "CARD", "TRANSFER", "CHEQUE", "OTHER"]).optional(),
+}).refine((data) => !!data.patientId || isValidClientPhone(data.customPatientPhone), {
+  // Client non inscrit : sans numéro, impossible de le rappeler (résultat, solde dû, erreur de
+  // caisse). Un patient inscrit a déjà son dossier.
+  message: "Le numéro de téléphone du client est obligatoire (au moins 8 chiffres).",
+  path: ["customPatientPhone"],
 });
 
 export const updateInvoicePatientInfoSchema = z.object({

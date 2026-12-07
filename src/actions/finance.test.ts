@@ -414,6 +414,7 @@ describe("createCaisseSale", () => {
 
     const result = await createCaisseSale({
       cashSessionId: "sess1",
+      customPatientPhone: "699 11 22 33",
       items: [{ type: "PHARMACY", description: "Paracétamol", quantity: 2, unitPrice: 500, amount: 1000 }],
     });
 
@@ -437,6 +438,7 @@ describe("createCaisseSale", () => {
 
     const result = await createCaisseSale({
       cashSessionId: "sess1",
+      customPatientPhone: "699 11 22 33",
       items: [{ type: "PHARMACY", description: "Paracétamol", quantity: 2, unitPrice: 500, amount: 1000 }],
       amountReceived: 400,
     });
@@ -462,6 +464,7 @@ describe("createCaisseSale", () => {
 
     const result = await createCaisseSale({
       cashSessionId: "sess1",
+      customPatientPhone: "699 11 22 33",
       items: [{ type: "PHARMACY", description: "Paracétamol", quantity: 2, unitPrice: 500, amount: 1000 }],
       amountReceived: 0,
     });
@@ -494,6 +497,7 @@ describe("createCaisseSale", () => {
 
     const result = await createCaisseSale({
       cashSessionId: "sess1",
+      customPatientPhone: "699 11 22 33",
       items: [
         { type: "PHARMACY", pharmacyItemId: "item1", description: "Paracétamol (500mg)", quantity: 1, unitPrice: 500, amount: 500 },
         { type: "PHARMACY", pharmacyItemId: "item2", description: "Amoxicilline", quantity: 1, unitPrice: 800, amount: 800 },
@@ -527,6 +531,7 @@ describe("createCaisseSale", () => {
 
     const result = await createCaisseSale({
       cashSessionId: "sess1",
+      customPatientPhone: "699 11 22 33",
       items: [{ type: "PHARMACY", pharmacyItemId: "item2", description: "Amoxicilline", quantity: 1, unitPrice: 800, amount: 800 }],
     });
 

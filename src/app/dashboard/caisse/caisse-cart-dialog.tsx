@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isValidClientPhone } from "@/validators/finance";
 import SearchableSelect from "@/components/ui/searchable-select";
 import { ShoppingCart, Receipt, Trash2, Loader2, Printer, PlusCircle, BadgePercent } from "lucide-react";
 import { useCan } from "@/components/permissions-provider";
@@ -304,6 +305,12 @@ export default function CaisseCartDialog({ mode, cashSessionId, pharmacyItems, l
     }
     if (mode === "pay" && amountReceived <= 0) {
       setMsg({ type: "error", text: "Indiquez le montant reçu (supérieur à 0)." });
+      return;
+    }
+    // Client non inscrit : le numéro est obligatoire pour pouvoir le recontacter ensuite.
+    if (mode === "sale" && !cartPatientId && !isValidClientPhone(customPatientPhoneInput)) {
+      setMsg({ type: "error", text: "Indiquez le numéro de téléphone du client (au moins 8 chiffres)." });
+      document.getElementById("customPatientPhoneInput")?.focus();
       return;
     }
 
@@ -673,9 +680,15 @@ export default function CaisseCartDialog({ mode, cashSessionId, pharmacyItems, l
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor="customPatientPhoneInput" className="text-xs">Téléphone (Optionnel)</Label>
+                      <Label htmlFor="customPatientPhoneInput" className="text-xs">
+                        Téléphone <span className="text-rose-600">*</span>
+                      </Label>
                       <Input
                         id="customPatientPhoneInput"
+                        type="tel"
+                        inputMode="tel"
+                        required
+                        aria-required="true"
                         value={customPatientPhoneInput}
                         onChange={(e) => setCustomPatientPhoneInput(e.target.value)}
                         placeholder="ex: 07 00 00 00 00"

@@ -396,7 +396,7 @@ export default function LandingPage() {
                       <span className="text-amber-400 text-xs font-bold">Modéré</span>
                     </div>
                     <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
-                      <div className="h-full w-[55%] bg-gradient-to-r from-amber-400 to-orange-500 rounded-full" />
+                      <div className="h-full w-[55%] bg-linear-to-r from-amber-400 to-orange-500 rounded-full" />
                     </div>
                     <p className="text-white/40 text-[10px] mt-2 leading-relaxed">
                       2 facteurs de risque identifiés à partir du dossier — résumé et recommandations générés automatiquement.
