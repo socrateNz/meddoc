@@ -34,6 +34,19 @@ function withSecurityHeaders(response: NextResponse): NextResponse {
   return response;
 }
 
+// Action serveur (POST avec l'en-tête « next-action ») : le client attend une réponse d'action, pas
+// une page HTML. Une redirection vers /login y produit « An unexpected response was received from
+// the server » ; un 401 en texte clair donne une erreur lisible.
+function isServerActionRequest(request: NextRequest): boolean {
+  return request.method === 'POST' && request.headers.has('next-action');
+}
+
+function sessionExpiredForServerAction(): NextResponse {
+  return withSecurityHeaders(new NextResponse('Session expirée, reconnectez-vous.', {
+    status: 401, headers: { 'content-type': 'text/plain; charset=utf-8' },
+  }));
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -92,6 +105,12 @@ export async function middleware(request: NextRequest) {
           .sign(JWT_SECRET);
         
         token = newAccessToken;
+        // Le nouveau jeton doit aussi être visible de la page rendue dans CETTE requête, pas
+        // seulement posé sur la réponse : getCurrentUser() (src/lib/auth.ts) lit le cookie de la
+        // requête. Sans cela il reçoit null, et clinics/[id]/layout.tsx appelle redirect("/login")
+        // en plein streaming, d'où l'erreur React #310 (« Rendered more hooks… »). RequestCookies
+        // met à jour l'en-tête cookie de la requête, recopié plus bas dans requestHeaders.
+        request.cookies.set('token', newAccessToken);
       }
     } catch (e) {
       // Refresh token is expired or invalid
@@ -100,6 +119,7 @@ export async function middleware(request: NextRequest) {
 
   // Si pas de token et qu'on essaie d'accéder au dashboard -> redirection vers login
   if (!token && !pathname.startsWith('/api')) {
+    if (isServerActionRequest(request)) return sessionExpiredForServerAction();
     return withSecurityHeaders(NextResponse.redirect(new URL('/login', request.url)));
   }
 
@@ -198,6 +218,7 @@ export async function middleware(request: NextRequest) {
     if (pathname.startsWith('/api')) {
       return withSecurityHeaders(NextResponse.json({ error: 'Token invalide' }, { status: 401 }));
     }
+    if (isServerActionRequest(request)) return sessionExpiredForServerAction();
     return withSecurityHeaders(NextResponse.redirect(new URL('/login', request.url)));
   }
 }

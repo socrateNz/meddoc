@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Search, Printer, Loader2, RotateCcw, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Scale } from "lucide-react";
 import { listFinancialTransactions } from "@/actions/finance";
+import { toast } from "sonner";
 import { MAX_PAGE_SIZE } from "@/lib/pagination";
 import PaymentStatusBadge from "@/components/payment-status-badge";
 import { TRANSACTION_CATEGORY_LABELS } from "@/lib/finance-journal-export";
@@ -76,24 +77,30 @@ export default function FinanceJournal({ organizationId, onSelectTransaction, da
     setLoading(true);
     // Léger debounce : évite une requête par frappe sur la recherche texte / les montants.
     const timeout = setTimeout(async () => {
-      const res = await listFinancialTransactions({
-        organizationId,
-        search: search.trim() || undefined,
-        type: typeFilter || undefined,
-        category: category !== "ALL" ? category : undefined,
-        dateFrom: dateFrom || undefined,
-        dateTo: dateTo || undefined,
-        tzOffsetMinutes,
-        minAmount: minAmount ? Number(minAmount) : undefined,
-        maxAmount: maxAmount ? Number(maxAmount) : undefined,
-        page,
-        pageSize: MAX_PAGE_SIZE,
-      });
-      if (cancelled) return;
-      if (res.success && res.data) {
-        setData(res.data);
+      try {
+        const res = await listFinancialTransactions({
+          organizationId,
+          search: search.trim() || undefined,
+          type: typeFilter || undefined,
+          category: category !== "ALL" ? category : undefined,
+          dateFrom: dateFrom || undefined,
+          dateTo: dateTo || undefined,
+          tzOffsetMinutes,
+          minAmount: minAmount ? Number(minAmount) : undefined,
+          maxAmount: maxAmount ? Number(maxAmount) : undefined,
+          page,
+          pageSize: MAX_PAGE_SIZE,
+        });
+        if (cancelled) return;
+        if (res.success && res.data) {
+          setData(res.data);
+        }
+      } catch {
+        // Réseau coupé ou session expirée (« Failed to fetch ») : message au lieu d'un rejet non géré.
+        if (!cancelled) toast.error("Connexion perdue : le journal n'a pas pu se charger. Réessayez.");
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      setLoading(false);
     }, 300);
 
     return () => {

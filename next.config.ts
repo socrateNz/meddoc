@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
+  // Identifiant du déploiement (protection contre le décalage de versions) : un onglet resté
+  // ouvert sur l'ancienne version est rechargé au lieu d'appeler une action serveur qui n'existe
+  // plus. DEPLOYMENT_ID doit avoir la même valeur au build et au start (par exemple le hash git) ;
+  // non défini, rien ne change.
+  deploymentId: process.env.DEPLOYMENT_ID || undefined,
   images: {
     remotePatterns: [
       {
