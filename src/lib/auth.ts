@@ -25,11 +25,34 @@ export function signRefreshToken(payload: any, options: jwt.SignOptions = { expi
   return jwt.sign(payload, REFRESH_SECRET, options);
 }
 
+// Établissement indépendant (holding masquée, cf. Organization.standalone) : id de sa clinique, où
+// ses utilisateurs arrivent directement. Null pour tous les autres comptes.
+export async function standaloneHomeClinicId(user: {
+  organizationId?: string | null;
+  organization?: { type?: string | null; standalone?: boolean | null } | null;
+}): Promise<string | null> {
+  if (!user.organizationId || user.organization?.type !== "HOLDING" || !user.organization.standalone) return null;
+  const clinic = await prisma.organization.findFirst({
+    where: { parentId: user.organizationId, type: "CLINIC" },
+    select: { id: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return clinic?.id ?? null;
+}
+
 // Contenu des jetons de session. `pb` : permissions effectives encodées (cf. encodePermissions),
-// lues par le middleware (Edge, sans base) pour ouvrir ou non une page.
+// lues par le middleware (Edge, sans base) pour ouvrir ou non une page. `hc` : clinique d'accueil
+// d'un établissement indépendant (cf. standaloneHomeClinicId), absente pour les autres comptes.
 export function sessionPayload(
-  user: { id: string; email: string; role: string; organizationId?: string | null; organization?: { type?: string | null } | null },
-  permissions: Iterable<string>
+  user: {
+    id: string;
+    email: string;
+    role: string;
+    organizationId?: string | null;
+    organization?: { type?: string | null; standalone?: boolean | null } | null;
+  },
+  permissions: Iterable<string>,
+  homeClinicId?: string | null
 ) {
   return {
     userId: user.id,
@@ -38,6 +61,7 @@ export function sessionPayload(
     organizationId: user.organizationId,
     organizationType: user.organization?.type,
     pb: encodePermissions(permissions),
+    ...(homeClinicId ? { hc: homeClinicId } : {}),
   };
 }
 
@@ -45,16 +69,19 @@ const cookieBase = { httpOnly: true, secure: process.env.NODE_ENV === "productio
 
 // Les permissions d'un membre ont changé depuis l'émission de son jeton (rôle ajusté par le
 // coordinateur, rôle additionnel attribué ou retiré...) : ré-émet ses deux jetons avec les
-// permissions à jour. Appelée par le battement de présence (cf. heartbeat), donc dans une action
+// permissions à jour. De même si sa clinique d'accueil (`hc`) a changé, ou manque dans un jeton émis
+// avant l'ajout de ce champ. Appelée par le battement de présence (cf. heartbeat), donc dans une action
 // serveur — seul endroit, avec les routes, où les cookies sont modifiables. Renvoie vrai si les
 // jetons ont été ré-émis (la page doit alors se rafraîchir).
 export async function syncSessionPermissions(user: Parameters<typeof sessionPayload>[0] & { permissions: readonly string[] }): Promise<boolean> {
   const cookieStore = await cookies();
   const token = cookieStore.get("token")?.value;
   if (!token) return false;
-  const current = verifyJwt(token) as { pb?: string } | null;
-  const payload = sessionPayload(user, user.permissions);
-  if (!current || current.pb === payload.pb) return false;
+  const current = verifyJwt(token) as { pb?: string; hc?: string } | null;
+  if (!current) return false;
+  const homeClinicId = await standaloneHomeClinicId(user);
+  const payload = sessionPayload(user, user.permissions, homeClinicId);
+  if (current.pb === payload.pb && (current.hc ?? null) === homeClinicId) return false;
   cookieStore.set({ name: "token", value: signJwt(payload, { expiresIn: "15m" }), maxAge: 60 * 15, ...cookieBase });
   cookieStore.set({ name: "refreshToken", value: signRefreshToken(payload, { expiresIn: "7d" }), maxAge: 60 * 60 * 24 * 7, ...cookieBase });
   return true;

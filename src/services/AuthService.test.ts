@@ -113,4 +113,49 @@ describe("AuthService.login", () => {
       expect(decodePermissions(payload.pb).sort()).toEqual(["lab.read", "records.read"]);
     }
   });
+
+  // `hc` : clinique d'accueil lue par le middleware pour rediriger /dashboard avant tout rendu.
+  describe("clinique d'accueil (hc) dans les jetons", () => {
+    async function loginPayloads(user: Record<string, unknown>) {
+      const findFirst = vi.fn(async () => ({ id: "clinic1" }));
+      mockRepository(user);
+      vi.doMock("bcrypt", () => ({ default: { compare: vi.fn(async () => true) } }));
+      vi.doMock("@/lib/db", () => ({ prisma: { organization: { findFirst } } }));
+      const { AuthService } = await import("./AuthService");
+      const { verifyJwt, verifyRefreshToken } = await import("@/lib/auth");
+
+      const result = await AuthService.login({ email: baseUser.email, password: "correct" });
+      const payloads = [verifyJwt(result.token), verifyRefreshToken(result.refreshToken!)] as Record<string, unknown>[];
+      return { payloads, findFirst };
+    }
+    const holdingAdmin = (standalone: boolean) => ({
+      ...baseUser,
+      role: "ADMIN",
+      organizationId: "holding1",
+      organization: { ...baseUser.organization, type: "HOLDING", standalone },
+    });
+
+    it("est présente pour un admin d'établissement indépendant", async () => {
+      const { payloads, findFirst } = await loginPayloads(holdingAdmin(true));
+
+      for (const payload of payloads) expect(payload.hc).toBe("clinic1");
+      expect(findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { parentId: "holding1", type: "CLINIC" }, orderBy: { createdAt: "asc" } })
+      );
+    });
+
+    it("est absente pour un admin de holding classique", async () => {
+      const { payloads, findFirst } = await loginPayloads(holdingAdmin(false));
+
+      for (const payload of payloads) expect(payload).not.toHaveProperty("hc");
+      expect(findFirst).not.toHaveBeenCalled();
+    });
+
+    it("est absente pour un utilisateur de clinique", async () => {
+      const { payloads, findFirst } = await loginPayloads(baseUser);
+
+      for (const payload of payloads) expect(payload).not.toHaveProperty("hc");
+      expect(findFirst).not.toHaveBeenCalled();
+    });
+  });
 });

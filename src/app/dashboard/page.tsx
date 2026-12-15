@@ -26,7 +26,7 @@ import {
   HeartPulse,
 } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, standaloneHomeClinicId } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getSuperAdminOverview } from "@/actions/super-admin";
@@ -89,11 +89,10 @@ export default async function DashboardPage() {
     redirect(`/dashboard/clinics/${currentUser.organizationId}`);
   }
 
-  // Établissement indépendant : pas de vue « holding », on va directement dans la clinique.
-  if (currentUser.organization?.type === "HOLDING" && currentUser.organization.standalone) {
-    const clinic = await prisma.organization.findFirst({ where: { parentId: currentUser.organizationId, type: "CLINIC" }, select: { id: true }, orderBy: { createdAt: "asc" } });
-    if (clinic) redirect(`/dashboard/clinics/${clinic.id}`);
-  }
+  // Établissement indépendant : pas de vue « holding », on va directement dans la clinique. Filet de
+  // sécurité pour les jetons émis sans `hc` : sinon, le middleware a déjà redirigé avant le rendu.
+  const homeClinicId = await standaloneHomeClinicId(currentUser);
+  if (homeClinicId) redirect(`/dashboard/clinics/${homeClinicId}`);
 
   const orgFilter: any = {};
   const isHoldingAdmin = currentUser.organization?.type === "HOLDING";

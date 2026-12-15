@@ -99,6 +99,7 @@ export async function middleware(request: NextRequest) {
           organizationId: refreshPayload.organizationId,
           organizationType: refreshPayload.organizationType,
           pb: refreshPayload.pb,
+          hc: refreshPayload.hc,
         })
           .setProtectedHeader({ alg: 'HS256' })
           .setExpirationTime('15m')
@@ -143,10 +144,17 @@ export async function middleware(request: NextRequest) {
     // Patients et familles en sont exclus : l'espace clinique est réservé au personnel (cf.
     // clinics/[id]/layout.tsx, qui les renvoie vers /dashboard) — les y envoyer d'ici faisait
     // boucler les deux redirections à l'infini.
+    // Établissement indépendant (HOLDING dont la couche holding est masquée) : même accueil, même
+    // raison. Son jeton porte l'id de sa clinique (`hc`, cf. standaloneHomeClinicId dans
+    // src/lib/auth.ts), car le middleware n'a pas accès à la base. Holding classique : pas de `hc`.
+    const homeClinicId =
+      payload.organizationType === 'CLINIC'
+        ? payload.organizationId
+        : payload.organizationType === 'HOLDING' && typeof payload.hc === 'string'
+          ? payload.hc
+          : null;
     const clinicHome =
-      payload.organizationType === 'CLINIC' && payload.organizationId && !PORTAL_ROLES.includes(role)
-        ? `/dashboard/clinics/${payload.organizationId as string}`
-        : null;
+      homeClinicId && !PORTAL_ROLES.includes(role) ? `/dashboard/clinics/${homeClinicId as string}` : null;
     // Comptable, accueil, laborantin, médecin : arrivée sur leur page — si leur rôle (ajusté par la
     // clinique) y donne toujours accès ; sinon le tableau de bord clinique, qui ne leur montre alors
     // qu'un message (cf. clinics/[id]/page.tsx). Jamais de boucle : `home` est toujours ouvert.

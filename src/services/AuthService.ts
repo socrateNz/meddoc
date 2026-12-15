@@ -1,5 +1,5 @@
 import { userRepository } from "@/repositories/UserRepository";
-import { sessionPayload, signJwt, signRefreshToken } from "@/lib/auth";
+import { sessionPayload, signJwt, signRefreshToken, standaloneHomeClinicId } from "@/lib/auth";
 import { effectivePermissions } from "@/lib/permissions-server";
 // bcrypt (binding natif), pas bcryptjs (réimplémentation JS pure, nettement plus lente pour
 // compare() — les deux produisent/lisent le même format de hash, donc compatible avec les
@@ -42,8 +42,9 @@ export class AuthService {
       throw new Error("Identifiants invalides");
     }
 
-    // Permissions effectives encodées dans les jetons, pour le middleware (cf. sessionPayload).
-    const payload = sessionPayload(user, await effectivePermissions(user));
+    // Permissions effectives et clinique d'accueil (établissement indépendant) inscrites dans les
+    // jetons, pour le middleware (cf. sessionPayload).
+    const payload = sessionPayload(user, await effectivePermissions(user), await standaloneHomeClinicId(user));
 
     // Access token (15 minutes)
     const token = signJwt(payload, { expiresIn: "15m" });
