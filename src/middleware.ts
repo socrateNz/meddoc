@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { jwtVerify, SignJWT } from 'jose';
+import { jwtVerify, SignJWT, type JWTPayload } from 'jose';
 import { appendSecurityHeaders } from '@/middlewares/securityHeaders';
 import { canAccessSection, decodePermissions } from '@/lib/permissions-catalog';
 
@@ -87,6 +87,20 @@ export async function middleware(request: NextRequest) {
   const refreshToken = request.cookies.get('refreshToken')?.value;
   let newAccessToken: string | null = null;
 
+  // Le cookie `token` vit 15 min à partir de sa RÉCEPTION par le navigateur, alors que le JWT qu'il
+  // contient expire 15 min après sa SIGNATURE sur le serveur. Avec la latence du réseau (mobile
+  // surtout), le cookie survit donc un court instant à son JWT, et le navigateur envoie un jeton
+  // déjà expiré. Un jeton présent mais refusé est traité comme absent : le bloc suivant le renouvelle
+  // avec le refreshToken, au lieu de répondre 401 (ou /login) à une session encore valable.
+  let accessPayload: JWTPayload | null = null;
+  if (token) {
+    try {
+      accessPayload = (await jwtVerify(token, JWT_SECRET)).payload;
+    } catch {
+      token = undefined;
+    }
+  }
+
   // Refresh token rotation in middleware if access token has expired
   if (!token && refreshToken) {
     try {
@@ -130,7 +144,8 @@ export async function middleware(request: NextRequest) {
   }
 
   try {
-    const { payload } = await jwtVerify(token!, JWT_SECRET);
+    // Jeton déjà vérifié plus haut, sauf s'il vient d'être renouvelé.
+    const payload = accessPayload ?? (await jwtVerify(token!, JWT_SECRET)).payload;
     const role = payload.role as string;
     // Permissions effectives portées par le jeton ; jeton émis avant leur ajout : permissions par
     // défaut du rôle.

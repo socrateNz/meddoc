@@ -4,6 +4,7 @@ import { useCan } from "@/components/permissions-provider";
 import EditExpenseButton from "./edit-expense-button";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,12 @@ import InvoiceModal from "@/app/dashboard/finance/invoice-modal";
 function formatFCFA(val: number) {
   const num = Math.round(Number(val) || 0);
   return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " FCFA";
+}
+
+// Rafraîchissement impossible (réseau coupé, session expirée) : l'opération en cours, elle, a déjà
+// abouti. Un seul message, même si plusieurs rafraîchissements échouent en même temps.
+function notifyRefreshFailed() {
+  toast.error("Connexion perdue : la caisse n'a pas pu se mettre à jour. Réessayez.", { id: "caisse-refresh-failed" });
 }
 
 function formatDateTime(d: string | Date) {
@@ -182,17 +189,26 @@ export default function CaisseView({
   const selectedRegister = registers.find((r) => r.id === selectedRegisterId) || null;
 
   const refreshRegisters = useCallback(async () => {
-    const res = await listRegistersWithStatus(organizationId);
-    if (res.success) setRegisters(res.data as any);
+    try {
+      const res = await listRegistersWithStatus(organizationId);
+      if (res.success) setRegisters(res.data as any);
+    } catch {
+      notifyRefreshFailed();
+    }
   }, [organizationId]);
 
   const refreshSummary = useCallback(async (sessionId: string, page = 1) => {
     setLoadingSummary(true);
-    const res = await getSessionSummary(sessionId, { page });
-    setLoadingSummary(false);
-    if (res.success) {
-      setSummary(res.data);
-      setSummaryPage(page);
+    try {
+      const res = await getSessionSummary(sessionId, { page });
+      if (res.success) {
+        setSummary(res.data);
+        setSummaryPage(page);
+      }
+    } catch {
+      notifyRefreshFailed();
+    } finally {
+      setLoadingSummary(false);
     }
   }, []);
 
@@ -202,14 +218,19 @@ export default function CaisseView({
     async (page = 1) => {
       const requestId = ++unpaidRequestRef.current;
       setLoadingUnpaid(true);
-      const res = await listPendingInvoices(organizationId, { page, search: unpaidDebouncedSearch, sort: unpaidSort });
-      if (requestId !== unpaidRequestRef.current) return;
-      setLoadingUnpaid(false);
-      if (res.success) {
-        setUnpaidInvoices(res.data as any[]);
-        setUnpaidTotal(res.total);
-        setUnpaidSummary(res.summary);
-        setUnpaidPage(page);
+      try {
+        const res = await listPendingInvoices(organizationId, { page, search: unpaidDebouncedSearch, sort: unpaidSort });
+        if (requestId !== unpaidRequestRef.current) return;
+        if (res.success) {
+          setUnpaidInvoices(res.data as any[]);
+          setUnpaidTotal(res.total);
+          setUnpaidSummary(res.summary);
+          setUnpaidPage(page);
+        }
+      } catch {
+        notifyRefreshFailed();
+      } finally {
+        if (requestId === unpaidRequestRef.current) setLoadingUnpaid(false);
       }
     },
     [organizationId, unpaidDebouncedSearch, unpaidSort]
