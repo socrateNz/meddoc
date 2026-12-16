@@ -71,7 +71,7 @@ export default async function LabPage({ searchParams }: LabPageProps) {
         pathname="/dashboard/lab"
         patients={patients}
         currentUserRole={currentUser.role}
-        organizationId={currentUser.organization?.type === "CLINIC" ? currentUser.organizationId ?? undefined : undefined}
+        organizationId={currentUser.homeClinicId ?? (currentUser.organization?.type === "CLINIC" ? currentUser.organizationId ?? undefined : undefined)}
       />
     </div>
   );

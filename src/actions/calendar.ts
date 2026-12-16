@@ -5,6 +5,7 @@ import { can, canAny } from "@/lib/permissions-catalog";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { clinicMembersWhere } from "@/lib/own-clinic";
 import { toErrorMessage } from "@/lib/utils";
 import type { CalendarItem } from "@/components/calendar/types";
 
@@ -55,9 +56,9 @@ function userOrgFilter(user: CurrentUser, clinicId?: string): Prisma.UserWhereIn
     user.organization?.type === "HOLDING"
       ? { OR: [{ organizationId: user.organizationId }, { organization: { parentId: user.organizationId } }] }
       : user.organization?.type === "CLINIC"
-        ? { organizationId: user.organizationId }
+        ? clinicMembersWhere(user.organizationId!)
         : { organizationId: { in: [] } };
-  return clinicId ? { AND: [base, { organizationId: clinicId }] } : base;
+  return clinicId ? { AND: [base, clinicMembersWhere(clinicId)] } : base;
 }
 
 function stockPurchaseOrgFilter(user: CurrentUser, clinicId?: string): Prisma.StockPurchaseWhereInput {

@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db";
 import { resolveTargetOrgId } from "@/lib/org-scope";
 import { buildReversalEntry } from "@/lib/finance-reversal";
 import { getCurrentUser } from "@/lib/auth";
+import { ownClinicId } from "@/lib/own-clinic";
 import { logAuditAction } from "@/middlewares/auditLogger";
 import { toErrorMessage } from "@/lib/utils";
 import { MAX_PAGE_SIZE, resolvePage } from "@/lib/pagination";
@@ -390,7 +391,7 @@ export async function setPharmacyItemSaleBlock(data: { pharmacyItemId: string; b
 
     const item = await prisma.pharmacyItem.findUnique({ where: { id: data.pharmacyItemId } });
     if (!item) throw new Error("Produit introuvable.");
-    if (item.organizationId !== activeUser.organizationId) {
+    if (item.organizationId !== ownClinicId(activeUser)) {
       throw new Error("Non autorisé. Ce produit n'appartient pas à votre établissement.");
     }
 
@@ -495,7 +496,7 @@ export async function getPharmacyItemDeletionInfo(pharmacyItemId: string) {
 
     const item = await prisma.pharmacyItem.findUnique({ where: { id: pharmacyItemId } });
     if (!item) throw new Error("Produit introuvable.");
-    if (item.organizationId !== activeUser!.organizationId) {
+    if (item.organizationId !== ownClinicId(activeUser)) {
       throw new Error("Non autorisé. Ce produit n'appartient pas à votre établissement.");
     }
 
@@ -517,7 +518,7 @@ export async function deletePharmacyItem(pharmacyItemId: string) {
 
     const item = await prisma.pharmacyItem.findUnique({ where: { id: pharmacyItemId } });
     if (!item) throw new Error("Produit introuvable.");
-    if (item.organizationId !== activeUser!.organizationId) {
+    if (item.organizationId !== ownClinicId(activeUser)) {
       throw new Error("Non autorisé. Ce produit n'appartient pas à votre établissement.");
     }
 
@@ -586,7 +587,7 @@ export async function cancelStockPurchase(stockPurchaseId: string, reason?: stri
       },
     });
     if (!purchase) throw new Error("Achat introuvable.");
-    if (purchase.organizationId && purchase.organizationId !== activeUser.organizationId) {
+    if (purchase.organizationId && purchase.organizationId !== ownClinicId(activeUser)) {
       throw new Error("Non autorisé. Cet achat n'appartient pas à votre établissement.");
     }
 

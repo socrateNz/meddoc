@@ -1,5 +1,6 @@
 import { getTeamMembers } from "@/actions/team";
 import { getCurrentUser } from "@/lib/auth";
+import { isStandaloneAdmin } from "@/lib/own-clinic";
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -49,6 +50,7 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
           isHoldingAdmin={isHoldingAdmin}
           holdingId={currentUser.organizationId || ""}
           clinics={clinics}
+          defaultOrganizationId={currentUser.homeClinicId ?? undefined}
         />
       </div>
 
@@ -83,7 +85,7 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
                     {member.id !== currentUser.id && (
                       <UserActionsMenu
                         member={member}
-                        isHoldingAdmin={isHoldingAdmin}
+                        isHoldingAdmin={isHoldingAdmin && !isStandaloneAdmin(currentUser)}
                         holdingId={currentUser.organizationId || ""}
                         clinics={clinics}
                         currentUserRole={currentUser.role}

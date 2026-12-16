@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/auth";
+import { ownClinicId } from "@/lib/own-clinic";
 import { redirect } from "next/navigation";
 import ChatPanel from "./chat-panel";
 import { fetchMessagingPageData, orgScopeWhere } from "./messages-data";
@@ -26,7 +27,7 @@ export default async function MessagesPage({ searchParams }: PageProps) {
   // clinique, même si on ne voit alors les canaux d'aucune clinique en particulier.
   const { channels, directMessages, otherUsers, activeConversation, messages } = await fetchMessagingPageData({
     currentUser,
-    channelsOrganizationId: currentUser.organizationId || null,
+    channelsOrganizationId: ownClinicId(currentUser),
     otherUsersWhere: orgScopeWhere(currentUser),
     activeConversationId,
   });
@@ -49,7 +50,7 @@ export default async function MessagesPage({ searchParams }: PageProps) {
         currentUser={currentUser as any}
         otherUsers={otherUsers as any}
         basePath="/dashboard/messages"
-        channelsOrganizationId={currentUser.organizationId || null}
+        channelsOrganizationId={ownClinicId(currentUser)}
       />
     </div>
   );

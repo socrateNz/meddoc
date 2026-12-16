@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { clinicMembersWhere } from "@/lib/own-clinic";
 
 const coordinator = { id: "c1", role: "COORDINATOR", organizationId: "clin1", organization: { type: "CLINIC" } };
 const medecin = { id: "m1", role: "MEDECIN", organizationId: "clin1", organization: { type: "CLINIC" } };
@@ -95,7 +96,7 @@ describe("startRound", () => {
     await startRound("clin1", "w1", "2026-10-05", ["m2", "etranger"]);
 
     expect((db.roundSession.create.mock.calls[0] as any)[0].data.participantIds).toEqual(["m2"]);
-    expect((db.user.findMany.mock.calls[0] as any)[0].where).toEqual({ id: { in: ["m2", "etranger"] }, organizationId: "clin1" });
+    expect((db.user.findMany.mock.calls[0] as any)[0].where).toEqual({ id: { in: ["m2", "etranger"] }, ...clinicMembersWhere("clin1") });
   });
 
   it("met le démarrant parmi les présents quand aucun membre n'est choisi", async () => {

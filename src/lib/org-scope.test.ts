@@ -47,6 +47,14 @@ describe("resolveTargetOrgId", () => {
     expect(await resolveTargetOrgId(holdingAdmin, "")).toBe("h1");
   });
 
+  it("établissement indépendant : sa clinique, jamais la holding masquée", async () => {
+    const { resolveTargetOrgId } = await import("./org-scope");
+    const standaloneAdmin = { ...holdingAdmin, homeClinicId: "clinic-h1" };
+    expect(await resolveTargetOrgId(standaloneAdmin)).toBe("clinic-h1");
+    expect(await resolveTargetOrgId(standaloneAdmin, "h1")).toBe("clinic-h1");
+    await expect(resolveTargetOrgId(standaloneAdmin, "clinic-other")).rejects.toThrow("Non autorisé.");
+  });
+
   it("accepte une clinique de sa holding et rejette tout autre identifiant", async () => {
     const { resolveTargetOrgId } = await import("./org-scope");
     expect(await resolveTargetOrgId(holdingAdmin, "clinic-h1")).toBe("clinic-h1");

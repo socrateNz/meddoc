@@ -5,15 +5,24 @@ beforeEach(() => {
 });
 
 describe("incident.created — isolation multi-tenant", () => {
-  it("ne notifie que les coordinateurs de la clinique du patient concerné, jamais d'une autre clinique", async () => {
+  it("ne notifie que les responsables de la clinique du patient concerné (coordinateur, admin d'établissement indépendant), jamais d'une autre clinique", async () => {
     let notifiedIds: string[] = [];
     const notificationCreateMany = vi.fn(async ({ data }: any) => { notifiedIds = data.map((n: any) => n.userId); return { count: data.length }; });
     const userFindMany = vi.fn(async ({ where }: any) => {
       const pool = [
         { id: "coordA", role: "COORDINATOR", organizationId: "clinicA", isActive: true },
         { id: "coordB", role: "COORDINATOR", organizationId: "clinicB", isActive: true },
+        // Admins d'établissements indépendants : rattachés à la holding masquée de leur clinique.
+        { id: "adminA", role: "ADMIN", organizationId: "holdingA", clinicId: "clinicA", isActive: true },
+        { id: "adminB", role: "ADMIN", organizationId: "holdingB", clinicId: "clinicB", isActive: true },
       ];
-      return pool.filter((u) => u.organizationId === where.organizationId);
+      const [staff, standaloneAdmin] = where.OR;
+      expect(standaloneAdmin.organization).toMatchObject({ type: "HOLDING", standalone: true });
+      return pool.filter(
+        (u) =>
+          (u.organizationId === staff.organizationId && staff.role.in.includes(u.role)) ||
+          (u.role === standaloneAdmin.role && u.clinicId === standaloneAdmin.organization.children.some.id)
+      );
     });
 
     vi.doMock("./db", () => ({
@@ -38,7 +47,7 @@ describe("incident.created — isolation multi-tenant", () => {
 
     await vi.waitFor(() => expect(notificationCreateMany).toHaveBeenCalled());
 
-    expect(notifiedIds).toEqual(["coordA"]);
+    expect(notifiedIds).toEqual(["coordA", "adminA"]);
     expect(notifiedIds).not.toContain("coordB");
   });
 

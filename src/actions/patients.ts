@@ -5,6 +5,7 @@ import { assertCan, can, type PermissionSubject } from "@/lib/permissions-catalo
 import { runIdempotent, type IdempotentInput } from "@/lib/idempotency";
 import { prisma } from "@/lib/db";
 import { assertOrganizationAccess, resolveTargetOrgId } from "@/lib/org-scope";
+import { ownClinicId } from "@/lib/own-clinic";
 import { Role, Priority, IncidentStatus } from "@prisma/client";
 import { getCurrentUser, verifyPatientAccess } from "@/lib/auth";
 import { logAuditAction } from "@/middlewares/auditLogger";
@@ -62,16 +63,14 @@ async function createPatientOnce(data: {
     // reste du dossier médical.
     assertCan(activeUser, "patients.create", "Non autorisé. Seuls le coordinateur, l'accueil, un médecin ou un infirmier(e) peuvent enregistrer un patient.");
 
-    let targetOrgId = activeUser.organizationId;
-    if (data.organizationId && activeUser.organization?.type === "HOLDING") {
+    let targetOrgId = ownClinicId(activeUser);
+    if (data.organizationId && data.organizationId !== activeUser.organizationId && activeUser.organization?.type === "HOLDING") {
       // Validate target organization belongs to the holding
-      if (data.organizationId !== activeUser.organizationId) {
-        const targetOrg = await prisma.organization.findFirst({
-          where: { id: data.organizationId, parentId: activeUser.organizationId }
-        });
-        if (!targetOrg) {
-          throw new Error("Établissement cible invalide ou non autorisé.");
-        }
+      const targetOrg = await prisma.organization.findFirst({
+        where: { id: data.organizationId, parentId: activeUser.organizationId }
+      });
+      if (!targetOrg) {
+        throw new Error("Établissement cible invalide ou non autorisé.");
       }
       targetOrgId = data.organizationId;
     }

@@ -1,6 +1,7 @@
 import { can } from "@/lib/permissions-catalog";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, verifyPatientAccess } from "@/lib/auth";
+import { isStandaloneAdmin } from "@/lib/own-clinic";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, User as UserIcon } from "lucide-react";
@@ -31,7 +32,8 @@ export default async function PatientDetailPage({ params, searchParams }: PagePr
     notFound(); // Using notFound to hide the existence of the patient
   }
 
-  const isHoldingAdmin = currentUser.role === "ADMIN" && currentUser.organization?.type === "HOLDING";
+  // Choix de l'établissement, réaffectation : holding classique seulement (une seule clinique sinon).
+  const isHoldingAdmin = currentUser.role === "ADMIN" && currentUser.organization?.type === "HOLDING" && !isStandaloneAdmin(currentUser);
   // ADMIN (holding) consulte en lecture seule ; PHARMACIST n'a qu'un accès identité limité (cf. plan RBAC).
   const canWrite = can(currentUser, "records.write");
   // Rédiger/renouveler/envoyer une ordonnance reste réservé à l'autorité clinique complète.

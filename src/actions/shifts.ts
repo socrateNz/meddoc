@@ -5,6 +5,7 @@ import { can } from "@/lib/permissions-catalog";
 import { runIdempotent, type IdempotentInput } from "@/lib/idempotency";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { ownClinicId } from "@/lib/own-clinic";
 import { logAuditAction } from "@/middlewares/auditLogger";
 import { toErrorMessage } from "@/lib/utils";
 import { createShiftSchema, updateShiftSchema } from "@/validators/shifts";
@@ -24,9 +25,10 @@ function assertShiftWrite(activeUser: { role: string } | null) {
 // Empêche un COORDINATOR d'affecter une garde à un membre du personnel d'une autre clinique —
 // Shift.userId pointe vers N'IMPORTE QUEL rôle de staff (pas seulement Caregiver), donc pas de
 // verifyPatientAccess/verifyPatientAccess-équivalent existant à réutiliser ici.
-async function verifyUserInOrg(userId: string, activeUser: { organizationId: string | null }) {
+async function verifyUserInOrg(userId: string, activeUser: { organizationId: string | null; homeClinicId?: string | null }) {
   const target = await prisma.user.findUnique({ where: { id: userId }, select: { organizationId: true } });
-  return !!target && target.organizationId === activeUser.organizationId;
+  // Établissement indépendant : son personnel (clinique) et son admin lui-même (holding masquée).
+  return !!target && (target.organizationId === ownClinicId(activeUser) || target.organizationId === activeUser.organizationId);
 }
 
 export async function createShift(data: Parameters<typeof createShiftOnce>[0] & IdempotentInput) {

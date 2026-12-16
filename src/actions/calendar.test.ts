@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { clinicMembersWhere } from "@/lib/own-clinic";
 
 // Même principe que src/actions/appointments.test.ts : on mocke aux frontières (@/lib/db,
 // @/lib/auth) pour tester le ROUTAGE PAR RÔLE de getCalendarItems sans base réelle — c'est la
@@ -99,7 +100,7 @@ describe("getCalendarItems — routage par rôle", () => {
     // Gardes/événements : toujours scopés à soi-même pour un rôle non org-wide (le filtre `user`
     // reste présent même sans clinicId — c'est l'intersection avec celui-ci qui, elle, s'ajoute
     // uniquement quand clinicId est fourni, cf. userOrgFilter dans calendar.ts).
-    expect(mocks.shiftFindMany.mock.calls[0][0].where).toEqual({ user: { organizationId: "org1" }, userId: "user1" });
+    expect(mocks.shiftFindMany.mock.calls[0][0].where).toEqual({ user: clinicMembersWhere("org1"), userId: "user1" });
     expect(mocks.calendarEventFindMany.mock.calls[0][0].where).toEqual({ userId: "user1" });
   });
 
@@ -114,7 +115,7 @@ describe("getCalendarItems — routage par rôle", () => {
     expect(mocks.careTaskFindMany).not.toHaveBeenCalled();
     expect(mocks.contractFindMany).not.toHaveBeenCalled();
     expect(mocks.stockPurchaseFindMany).toHaveBeenCalled();
-    expect(mocks.shiftFindMany.mock.calls[0][0].where).toEqual({ user: { organizationId: "org1" }, userId: "user1" });
+    expect(mocks.shiftFindMany.mock.calls[0][0].where).toEqual({ user: clinicMembersWhere("org1"), userId: "user1" });
   });
 
   it("CASHIER : uniquement ses propres gardes/événements, aucune des 4 autres sources interrogée", async () => {
@@ -160,7 +161,7 @@ describe("getCalendarItems — routage par rôle", () => {
     const shiftWhere = mocks.shiftFindMany.mock.calls[0][0].where as { user: { AND: unknown[] } };
     expect(shiftWhere.user.AND).toEqual([
       { OR: [{ organizationId: "org1" }, { organization: { parentId: "org1" } }] },
-      { organizationId: "clinicB" },
+      clinicMembersWhere("clinicB"),
     ]);
   });
 

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { ownClinicId } from "@/lib/own-clinic";
 import { logAuditAction } from "@/middlewares/auditLogger";
 import { toErrorMessage } from "@/lib/utils";
 import { assertOrganizationAccess } from "@/lib/org-scope";
@@ -57,7 +58,7 @@ export async function savePartner(input: z.input<typeof savePartnerSchema>) {
   try {
     const data = savePartnerSchema.parse(input);
     const user = await getCurrentUser();
-    if (!user || !can(user, "partners.manage") || user.organizationId !== data.clinicId) {
+    if (!user || !can(user, "partners.manage") || ownClinicId(user) !== data.clinicId) {
       throw new Error("Non autorisé. Seul le coordinateur de la clinique gère les partenaires.");
     }
     const duplicate = await prisma.partner.findFirst({
@@ -127,7 +128,7 @@ export async function savePartnerPrices(input: { partnerId: string; prices: Reco
     const user = await getCurrentUser();
     if (!user || !can(user, "partners.manage")) throw new Error("Non autorisé. Seul le coordinateur fixe les tarifs des partenaires.");
     const partner = await prisma.partner.findUnique({ where: { id: data.partnerId } });
-    if (!partner || partner.organizationId !== user.organizationId) throw new Error("Partenaire introuvable.");
+    if (!partner || partner.organizationId !== ownClinicId(user)) throw new Error("Partenaire introuvable.");
     const ids = Object.keys(data.prices);
     if (ids.length > 0) {
       const count = await prisma.labTest.count({ where: { id: { in: ids }, organizationId: partner.organizationId } });
@@ -165,7 +166,7 @@ export async function recordPartnerSettlement(input: z.input<typeof settlementSc
     if (!user) throw new Error("Non authentifié.");
     if (!can(user, "partners.settle")) throw new Error("Non autorisé. Réservé au coordinateur et au comptable.");
     const partner = await prisma.partner.findUnique({ where: { id: data.partnerId } });
-    if (!partner || partner.organizationId !== user.organizationId) throw new Error("Partenaire introuvable.");
+    if (!partner || partner.organizationId !== ownClinicId(user)) throw new Error("Partenaire introuvable.");
     const paidAt = data.paidAt ? new Date(data.paidAt) : new Date();
     if (Number.isNaN(paidAt.getTime())) throw new Error("Date de règlement invalide.");
 

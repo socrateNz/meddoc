@@ -2,6 +2,7 @@ import { EventEmitter } from "events";
 import { prisma } from "./db";
 import { Role } from "@prisma/client";
 import { sendPushToUsers } from "./push";
+import { clinicStaffWhere } from "./own-clinic";
 import { notificationLinks, type NotificationEntry } from "./notification-links";
 
 class AppEventEmitter extends EventEmitter { }
@@ -28,7 +29,7 @@ appEvents.on("incident.created", async (data: { incidentId: string; patientId: s
     if (!data.organizationId) return;
 
     const coordinators = await prisma.user.findMany({
-      where: { role: Role.COORDINATOR, isActive: true, organizationId: data.organizationId },
+      where: { isActive: true, ...clinicStaffWhere(data.organizationId, [Role.COORDINATOR]) },
       select: { id: true },
     });
     if (coordinators.length === 0) return;
@@ -125,7 +126,7 @@ appEvents.on("lab.result.critical", async (data: {
     const recipientIds = new Set<string>([data.orderedById]);
     if (data.organizationId) {
       const coordinators = await prisma.user.findMany({
-        where: { role: Role.COORDINATOR, isActive: true, organizationId: data.organizationId },
+        where: { isActive: true, ...clinicStaffWhere(data.organizationId, [Role.COORDINATOR]) },
         select: { id: true },
       });
       coordinators.forEach((c) => recipientIds.add(c.id));
@@ -165,7 +166,7 @@ appEvents.on("prescription.interaction.high", async (data: {
     const recipientIds = new Set<string>([data.prescribedById]);
     if (data.organizationId) {
       const coordinators = await prisma.user.findMany({
-        where: { role: Role.COORDINATOR, isActive: true, organizationId: data.organizationId },
+        where: { isActive: true, ...clinicStaffWhere(data.organizationId, [Role.COORDINATOR]) },
         select: { id: true },
       });
       coordinators.forEach((c) => recipientIds.add(c.id));
@@ -200,7 +201,7 @@ appEvents.on("stock.low", async (data: {
     if (!data.organizationId) return;
 
     const recipients = await prisma.user.findMany({
-      where: { role: { in: [Role.COORDINATOR, Role.PHARMACIST] }, isActive: true, organizationId: data.organizationId },
+      where: { isActive: true, ...clinicStaffWhere(data.organizationId, [Role.COORDINATOR, Role.PHARMACIST]) },
       select: { id: true },
     });
     if (recipients.length === 0) return;
@@ -231,7 +232,7 @@ appEvents.on("stock.expiring", async (data: {
     if (!data.organizationId) return;
 
     const recipients = await prisma.user.findMany({
-      where: { role: { in: [Role.COORDINATOR, Role.PHARMACIST] }, isActive: true, organizationId: data.organizationId },
+      where: { isActive: true, ...clinicStaffWhere(data.organizationId, [Role.COORDINATOR, Role.PHARMACIST]) },
       select: { id: true },
     });
     if (recipients.length === 0) return;

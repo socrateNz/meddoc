@@ -188,7 +188,9 @@ export const getCurrentUser = cache(async function getCurrentUser() {
     // Permissions effectives (rôle ajusté par la clinique, rôles additionnels) : lues par can()
     // dans toutes les actions, pages et API (cf. src/lib/permissions-catalog.ts).
     const permissions: string[] = await effectivePermissions(user as PermissionUser);
-    return { ...user, permissions };
+    // Clinique d'un établissement indépendant : celle que gère son admin (cf. ownClinicId).
+    const homeClinicId = await standaloneHomeClinicId(user);
+    return { ...user, permissions, homeClinicId };
   } catch (error) {
     return null;
   }

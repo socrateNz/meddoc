@@ -1,5 +1,6 @@
 import { can } from "@/lib/permissions-catalog";
 import { getCurrentUser } from "@/lib/auth";
+import { ownClinicId } from "@/lib/own-clinic";
 import { prisma } from "@/lib/db";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -22,14 +23,15 @@ export default async function ClinicSettingsPage(props: { params: Promise<{ id: 
   }
 
   const isHoldingAdmin = currentUser.role === "ADMIN" && currentUser.organization?.type === "HOLDING";
-  const isClinicCoordinator = can(currentUser, "clinic.configure") && currentUser.organizationId === params.id;
+  const isClinicCoordinator = can(currentUser, "clinic.configure") && ownClinicId(currentUser) === params.id;
   const isSuperAdmin = currentUser.role === "SUPER_ADMIN";
 
   if (!isHoldingAdmin && !isClinicCoordinator && !isSuperAdmin) {
     redirect("/dashboard");
   }
 
-  // Le coordinateur gère les paramètres de sa clinique ; admin/super-admin consultent en lecture seule.
+  // Le coordinateur (ou l'admin d'un établissement indépendant) gère les paramètres de sa clinique ;
+  // admin de holding et super-admin consultent en lecture seule.
   const canEdit = isClinicCoordinator;
 
   const queryFilter: any = {

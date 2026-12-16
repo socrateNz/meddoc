@@ -1,5 +1,6 @@
 import { can } from "@/lib/permissions-catalog";
 import { getCurrentUser } from "@/lib/auth";
+import { isStandaloneAdmin } from "@/lib/own-clinic";
 import { getClinics } from "@/actions/organizations";
 import { listPatientsPage } from "@/actions/patient-list";
 import CacheWriter from "@/components/cache-writer";
@@ -29,7 +30,8 @@ export default async function ClinicPatientsPage({ params, searchParams }: PageP
   const activeUser = await getCurrentUser();
   if (!activeUser) return null;
 
-  const isHoldingAdmin = activeUser.role === "ADMIN" && activeUser.organization?.type === "HOLDING";
+  // Choix de l'établissement, réaffectation : holding classique seulement (une seule clinique sinon).
+  const isHoldingAdmin = activeUser.role === "ADMIN" && activeUser.organization?.type === "HOLDING" && !isStandaloneAdmin(activeUser);
   const query = await searchParams;
 
   // Périmètre de la clinique contrôlé dans listPatientsPage (même contrôle que le layout de clinique).

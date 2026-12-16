@@ -9,6 +9,7 @@ import { getCurrentUser, verifyPatientAccess } from "@/lib/auth";
 import { logAuditAction } from "@/middlewares/auditLogger";
 import { toErrorMessage } from "@/lib/utils";
 import { assertOrganizationAccess } from "@/lib/org-scope";
+import { ownClinicId } from "@/lib/own-clinic";
 import { isClinicStaffRole } from "@/lib/staff-roles";
 
 // Services d'une clinique (cf. modèle ClinicService) : créés et tarifés par le coordinateur ;
@@ -32,7 +33,7 @@ const transferSchema = z.object({
 
 async function assertCoordinatorOf(clinicId: string) {
   const user = await getCurrentUser();
-  if (!user || !can(user, "clinic.configure") || user.organizationId !== clinicId) {
+  if (!user || !can(user, "clinic.configure") || ownClinicId(user) !== clinicId) {
     throw new Error("Non autorisé. Seul le coordinateur de la clinique gère ses services.");
   }
   return user;

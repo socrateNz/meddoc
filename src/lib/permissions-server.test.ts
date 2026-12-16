@@ -64,6 +64,18 @@ describe("effectivePermissions", () => {
     expect(perms).toEqual(["pharmacy.access", "caisse.access", "register.operate"]);
   });
 
+  it("admin d'un établissement indépendant : ses permissions plus celles du coordinateur ; holding classique inchangée", async () => {
+    mockRoles([]);
+    const { effectivePermissions } = await import("./permissions-server");
+    const standalone = new Set<string>(await effectivePermissions({ role: "ADMIN", organizationId: "h1", organization: { type: "HOLDING", standalone: true } }));
+    expect(standalone).toEqual(new Set([...permissionsOf("ADMIN"), ...permissionsOf("COORDINATOR")]));
+    for (const p of ["stock.write", "lab.catalog", "clinic.configure", "roles.manage", "audit.read"]) expect(standalone.has(p)).toBe(true);
+    expect(standalone.has("platform.holdings")).toBe(false);
+
+    const classic = await effectivePermissions({ role: "ADMIN", organizationId: "h1", organization: { type: "HOLDING", standalone: false } });
+    expect(classic).not.toContain("stock.write");
+  });
+
   it("coordinateur, holding et portail : toujours les permissions par défaut, sans lecture en base", async () => {
     const findMany = mockRoles([{ id: "r1", baseRole: "COORDINATOR", permissions: [] }]);
     const { effectivePermissions } = await import("./permissions-server");

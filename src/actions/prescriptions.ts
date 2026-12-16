@@ -5,6 +5,7 @@ import { can, type PermissionSubject } from "@/lib/permissions-catalog";
 import { prisma } from "@/lib/db";
 import { assertPrenatalVisitOfPatient } from "@/lib/maternity-server";
 import { resolveTargetOrgId } from "@/lib/org-scope";
+import { ownClinicId } from "@/lib/own-clinic";
 import { getCurrentUser, verifyPatientAccess } from "@/lib/auth";
 import { logAuditAction } from "@/middlewares/auditLogger";
 import { toErrorMessage } from "@/lib/utils";
@@ -329,7 +330,7 @@ export async function createPrescriptionTemplate(data: {
         name: data.name,
         pathology: data.pathology || null,
         createdById: activeUser.id,
-        organizationId: activeUser.organizationId || null,
+        organizationId: ownClinicId(activeUser),
         isShared: data.isShared ?? false,
         items: data.items,
       },
@@ -352,7 +353,7 @@ export async function listPrescriptionTemplates(options?: { pathology?: string }
 
     const where: any = {
       OR: [
-        { isShared: true, organizationId: activeUser.organizationId },
+        { isShared: true, organizationId: ownClinicId(activeUser) },
         { createdById: activeUser.id },
       ],
     };

@@ -6,6 +6,7 @@ import { logAuditAction } from "@/middlewares/auditLogger";
 import { toErrorMessage } from "@/lib/utils";
 import { resolvePage } from "@/lib/pagination";
 import { assertClinicScope } from "@/lib/clinic-scope";
+import { clinicMembersWhere, clinicStaffWhere } from "@/lib/own-clinic";
 import { ROUND_ROLES, ageFrom, canRunRound, cleanRoundText, isRoundDecision, isValidRoundDay, type RoundDecision } from "@/lib/rounds";
 import { assertUserModule } from "@/lib/modules-server";
 import { patientServiceWhere, restrictedServiceIds } from "@/lib/service-access";
@@ -36,7 +37,7 @@ export async function getRoundTeam(clinicId: string) {
   try {
     await requireRoundUser(clinicId);
     const members = await prisma.user.findMany({
-      where: { organizationId: clinicId, role: { in: [...ROUND_ROLES] }, isActive: true },
+      where: { isActive: true, ...clinicStaffWhere(clinicId, ROUND_ROLES) },
       select: { id: true, firstName: true, lastName: true, role: true },
       orderBy: { lastName: "asc" },
     });
@@ -77,7 +78,7 @@ export async function startRound(clinicId: string, wardId: string, day: string, 
 
     // Présents choisis dans le formulaire : seuls les membres de la clinique sont retenus.
     const members = participantIds.length
-      ? await prisma.user.findMany({ where: { id: { in: participantIds }, organizationId: clinicId }, select: { id: true } })
+      ? await prisma.user.findMany({ where: { id: { in: participantIds }, ...clinicMembersWhere(clinicId) }, select: { id: true } })
       : [];
     const presentIds = members.length ? members.map((m) => m.id) : [activeUser.id];
 

@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/db";
 import { getCurrentUser, syncSessionPermissions } from "@/lib/auth";
+import { clinicMembersWhere, ownClinicId } from "@/lib/own-clinic";
 import { toErrorMessage } from "@/lib/utils";
 import { MAX_PAGE_SIZE } from "@/lib/pagination";
 import { sendMessageSchema, createConversationSchema, createChannelSchema } from "@/validators/messages";
@@ -96,7 +97,11 @@ export async function createConversation(targetUserId: string) {
     // Le destinataire doit être dans la même portée d'établissement que l'expéditeur — la liste
     // affichée (otherUsers, cf. messages/page.tsx) est déjà filtrée ainsi, ce contrôle protège
     // contre un appel direct de l'action avec un id hors de cette liste.
-    const scope = orgScopeWhere(currentUser);
+    // Membre d'une clinique : l'admin de son établissement indépendant en fait partie.
+    const scope =
+      currentUser.organization?.type === "CLINIC" && currentUser.organizationId
+        ? clinicMembersWhere(currentUser.organizationId)
+        : orgScopeWhere(currentUser);
     const target = scope ? await prisma.user.findFirst({ where: { id: targetUserId, ...scope } }) : null;
     if (!target) throw new Error("Ce destinataire n'appartient pas à votre établissement.");
 
@@ -144,7 +149,7 @@ export async function createChannel(data: { name: string; organizationId?: strin
     if (!currentUser) throw new Error("Non authentifié.");
     assertChannelCreateRole(currentUser.role);
 
-    const targetOrgId = data.organizationId || currentUser.organizationId;
+    const targetOrgId = data.organizationId || ownClinicId(currentUser);
     if (!targetOrgId) throw new Error("Impossible de déterminer l'établissement cible.");
     if (!isOrgInScope(currentUser, targetOrgId)) {
       throw new Error("Non autorisé. Cet établissement n'est pas le vôtre.");

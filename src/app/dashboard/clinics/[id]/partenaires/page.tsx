@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Handshake } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
+import { ownClinicId } from "@/lib/own-clinic";
 import { prisma } from "@/lib/db";
 import { getPartnerStatement, listPartners } from "@/actions/partners";
 import PrintButton from "./print-button";
@@ -61,7 +62,7 @@ export default async function PartnersStatementPage({ params, searchParams }: Pa
   const partnerId = typeof query.partenaire === "string" ? query.partenaire : partners[0]?.id;
   const statementRes = partnerId ? await getPartnerStatement({ partnerId, month }) : null;
   // Enregistrer un règlement : coordinateur et comptable de la clinique (l'admin de holding consulte).
-  const canSettle = can(user, "partners.settle") && user.organizationId === clinicId;
+  const canSettle = can(user, "partners.settle") && ownClinicId(user) === clinicId;
   // Caisses ouvertes de la clinique (règlement en espèces).
   const openSessions = canSettle
     ? (

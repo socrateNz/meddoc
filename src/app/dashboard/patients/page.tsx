@@ -1,5 +1,6 @@
 import { can } from "@/lib/permissions-catalog";
 import { getCurrentUser } from "@/lib/auth";
+import { isStandaloneAdmin } from "@/lib/own-clinic";
 import NewPatientDialog from "./new-patient-dialog";
 import { getClinics } from "@/actions/organizations";
 import { listPatientsPage } from "@/actions/patient-list";
@@ -17,7 +18,8 @@ export default async function PatientsPage({ searchParams }: PatientsPageProps) 
   const activeUser = await getCurrentUser();
   if (!activeUser) return null;
 
-  const isHoldingAdmin = activeUser.role === "ADMIN" && activeUser.organization?.type === "HOLDING";
+  // Choix de l'établissement, réaffectation : holding classique seulement (une seule clinique sinon).
+  const isHoldingAdmin = activeUser.role === "ADMIN" && activeUser.organization?.type === "HOLDING" && !isStandaloneAdmin(activeUser);
 
   // Utilisé par CacheWriter/loading.tsx pour l'aperçu instantané au prochain chargement —
   // cf. plan « Affichage instantané depuis un cache local ». Indépendant du mécanisme RxDB de

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { clinicStaffWhere } from "@/lib/own-clinic";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import CacheWriter from "@/components/cache-writer";
@@ -65,7 +66,7 @@ export default async function ClinicAppointmentsPage({ params }: PageProps) {
       },
     }),
     prisma.user.findMany({
-      where: { organizationId: clinicId, isActive: true, role: { in: ["COORDINATOR", "MEDECIN", "CAREGIVER", "LABORANTIN", "ACCUEIL", "PHARMACIST", "CASHIER"] } },
+      where: { isActive: true, ...clinicStaffWhere(clinicId, ["COORDINATOR", "MEDECIN", "CAREGIVER", "LABORANTIN", "ACCUEIL", "PHARMACIST", "CASHIER"]) },
       select: { id: true, firstName: true, lastName: true, role: true },
       orderBy: { lastName: "asc" },
     }),

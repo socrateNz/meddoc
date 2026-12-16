@@ -7,6 +7,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, verifyPatientAccess } from "@/lib/auth";
 import { assertClinicScope } from "@/lib/clinic-scope";
+import { clinicStaffWhere, isStandaloneAdmin } from "@/lib/own-clinic";
 import { logAuditAction } from "@/middlewares/auditLogger";
 import { toErrorMessage } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
@@ -30,7 +31,8 @@ import { canSeePatientService, restrictedServiceIds } from "@/lib/service-access
 // anesthésiste) ou le coordinateur programme et opère ; l'infirmier(e) — panseuse — signe la
 // check-list ; le coordinateur gère les salles ; l'admin de holding consulte. Facturé à la
 // programmation (forfait), comme l'imagerie.
-const SURGEON_ROLES = ["COORDINATOR", "MEDECIN"];
+// ADMIN : seulement celui d'un établissement indépendant (cf. clinicStaffWhere, assertTeamMember).
+const SURGEON_ROLES = ["COORDINATOR", "MEDECIN", "ADMIN"];
 const NURSE_ROLES = ["CAREGIVER"];
 
 async function requireUser(permission: Permission, message = "Non autorisé.") {
@@ -101,7 +103,7 @@ export async function listSurgeryStaff(clinicId: string) {
     const activeUser = await requireUser("surgery.read");
     await assertClinicScope(clinicId, activeUser);
     const users = await prisma.user.findMany({
-      where: { organizationId: clinicId, isActive: true, role: { in: ["COORDINATOR", "MEDECIN", "CAREGIVER"] } },
+      where: { isActive: true, ...clinicStaffWhere(clinicId, ["COORDINATOR", "MEDECIN", "CAREGIVER"]) },
       select: { id: true, firstName: true, lastName: true, role: true },
       orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
     });
@@ -120,8 +122,18 @@ export async function listSurgeryStaff(clinicId: string) {
 
 async function assertTeamMember(userId: string | null | undefined, organizationId: string, roles: string[], label: string) {
   if (!userId) return;
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, organizationId: true, isActive: true } });
-  if (!user || user.organizationId !== organizationId || !user.isActive || !roles.includes(user.role)) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      role: true,
+      organizationId: true,
+      isActive: true,
+      organization: { select: { type: true, standalone: true, children: { where: { id: organizationId }, select: { id: true } } } },
+    },
+  });
+  // Rattaché à la clinique, ou admin de l'établissement indépendant dont c'est la clinique.
+  const belongs = !!user && (user.role === "ADMIN" ? isStandaloneAdmin(user) && user.organization?.children.length === 1 : user.organizationId === organizationId);
+  if (!user || !belongs || !user.isActive || !roles.includes(user.role)) {
     throw new Error(`${label} invalide pour cette clinique.`);
   }
 }

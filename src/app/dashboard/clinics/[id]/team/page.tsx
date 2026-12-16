@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import type { Role } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
+import { clinicStaffWhere, isStandaloneAdmin, ownClinicId } from "@/lib/own-clinic";
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -33,13 +34,10 @@ export default async function ClinicTeamPage({ params, searchParams }: PageProps
   const query = await searchParams;
   const { page, pageSize, skip, take } = resolvePage({ page: pageFromParam(query.page) });
   // Membres de cette clinique uniquement, 20 par page.
-  const clinicMembers = {
-    organizationId: clinicId,
-    role: { in: [...ALL_STAFF_ROLES] as Role[] },
-  };
+  const clinicMembers = clinicStaffWhere(clinicId, [...ALL_STAFF_ROLES] as Role[]);
   // Rôles propres à la clinique (cf. ClinicRole) : affichés sur chaque fiche, attribuables par le
   // coordinateur qui gère les rôles.
-  const canAssignRoles = can(currentUser, "roles.manage") && currentUser.organizationId === clinicId;
+  const canAssignRoles = can(currentUser, "roles.manage") && ownClinicId(currentUser) === clinicId;
   const [members, total, clinicsRes, services, customRoles] = await Promise.all([
     prisma.user.findMany({
       where: clinicMembers,
@@ -135,7 +133,7 @@ export default async function ClinicTeamPage({ params, searchParams }: PageProps
                     {member.id !== currentUser.id && (
                       <UserActionsMenu
                         member={member}
-                        isHoldingAdmin={isHoldingAdmin}
+                        isHoldingAdmin={isHoldingAdmin && !isStandaloneAdmin(currentUser)}
                         holdingId={currentUser.organizationId || ""}
                         clinics={clinics}
                         currentUserRole={currentUser.role}

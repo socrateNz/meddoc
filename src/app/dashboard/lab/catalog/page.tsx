@@ -1,5 +1,6 @@
 import { can } from "@/lib/permissions-catalog";
 import { getCurrentUser } from "@/lib/auth";
+import { ownClinicId } from "@/lib/own-clinic";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,7 @@ export default async function LabCatalogPage({ searchParams }: LabCatalogPagePro
         </div>
       </div>
 
-      <CatalogView labTests={labTests} pharmacyItems={pharmacyItems} organizationId={currentUser.organizationId ?? undefined} />
+      <CatalogView labTests={labTests} pharmacyItems={pharmacyItems} organizationId={ownClinicId(currentUser) ?? undefined} />
       {res.success && (
         <PaginationNav
           page={res.page}

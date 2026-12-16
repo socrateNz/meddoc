@@ -5,6 +5,7 @@ import { assertCanAddClinic } from "@/lib/license-limits";
 
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { ownClinicId } from "@/lib/own-clinic";
 import { toErrorMessage } from "@/lib/utils";
 import { resolvePage } from "@/lib/pagination";
 import { createClinicSchema, updateClinicSchema } from "@/validators/organizations";
@@ -120,7 +121,7 @@ export async function setConsultationBilling(clinicId: string, mode: "ON_CLOSE" 
   try {
     z.object({ clinicId: z.string().min(1), mode: z.enum(["ON_CLOSE", "ON_ARRIVAL"]) }).parse({ clinicId, mode });
     const user = await getCurrentUser();
-    if (!user || !can(user, "clinic.configure") || user.organizationId !== clinicId) {
+    if (!user || !can(user, "clinic.configure") || ownClinicId(user) !== clinicId) {
       throw new Error("Non autorisé. Seul le coordinateur de la clinique peut modifier ce réglage.");
     }
     await prisma.organization.update({ where: { id: clinicId }, data: { consultationBilling: mode } });

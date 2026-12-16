@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { isStandaloneAdmin, ownClinicId } from "@/lib/own-clinic";
 import { toErrorMessage } from "@/lib/utils";
 import { logAuditAction } from "@/middlewares/auditLogger";
 import {
@@ -17,7 +18,8 @@ import {
 
 // Rôles de la clinique (cf. modèle ClinicRole et src/lib/permissions-server.ts) : le coordinateur
 // ajuste les permissions des rôles intégrés, crée des rôles propres à sa clinique et les attribue
-// en plus du rôle principal d'un membre. Coordinateur de la clinique uniquement (« roles.manage »).
+// en plus du rôle principal d'un membre. Responsable de la clinique uniquement (« roles.manage ») :
+// son coordinateur, ou l'admin d'un établissement indépendant.
 
 const GRANTABLE: ReadonlySet<string> = new Set(GRANTABLE_PERMISSIONS);
 const EDITABLE: readonly string[] = EDITABLE_CLINIC_ROLES;
@@ -27,7 +29,8 @@ const builtInName = (role: string) => `@${role}`;
 
 async function requireRoleManager(clinicId: string) {
   const user = await getCurrentUser();
-  if (!user || user.organizationId !== clinicId || user.organization?.type !== "CLINIC" || !can(user, "roles.manage")) {
+  const isClinicSide = user?.organization?.type === "CLINIC" || isStandaloneAdmin(user);
+  if (!user || ownClinicId(user) !== clinicId || !isClinicSide || !can(user, "roles.manage")) {
     throw new Error("Non autorisé. Seul le coordinateur de la clinique gère les rôles.");
   }
   return user;

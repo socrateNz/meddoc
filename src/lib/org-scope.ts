@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { ownClinicId } from "@/lib/own-clinic";
 
 type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
@@ -23,7 +24,7 @@ export function getOrgScopeWhere(user: CurrentUser): Prisma.PatientWhereInput {
 
 // Sous-ensemble de l'utilisateur courant utile au contrôle d'accès (les actions le typent
 // diversement, parfois `any`).
-type OrgUser = { organizationId?: string | null; organization?: { type?: string | null } | null };
+type OrgUser = { organizationId?: string | null; homeClinicId?: string | null; organization?: { type?: string | null } | null };
 
 export const ORG_ACCESS_DENIED = "Non autorisé. Cette clinique ne fait pas partie de votre établissement.";
 
@@ -43,9 +44,10 @@ export async function assertOrganizationAccess(user: OrgUser, organizationId: st
 
 // Organisation ciblée par une action qui accepte un `organizationId` venu du client : sans
 // paramètre, celle de l'utilisateur (comportement historique) ; avec, uniquement si elle lui est
-// accessible — jamais un identifiant arbitraire tel quel.
+// accessible — jamais un identifiant arbitraire tel quel. Établissement indépendant : sa clinique,
+// jamais la holding masquée (un produit créé dessus serait invisible du personnel).
 export async function resolveTargetOrgId(user: OrgUser, requestedOrgId?: string | null): Promise<string | null> {
-  if (!requestedOrgId || requestedOrgId === user.organizationId) return user.organizationId ?? null;
+  if (!requestedOrgId || requestedOrgId === user.organizationId) return ownClinicId(user);
   await assertOrganizationAccess(user, requestedOrgId);
   return requestedOrgId;
 }

@@ -6,12 +6,15 @@ import {
   permissionsOf,
   type Permission,
 } from "./permissions-catalog";
+import { isStandaloneAdmin } from "./own-clinic";
 
 // Permissions EFFECTIVES d'un membre (serveur uniquement : lit la base).
 //
 // - Rôle principal : permissions par défaut du catalogue, ou celles fixées par sa clinique quand
 //   elle a ajusté ce rôle (ClinicRole avec baseRole). Le coordinateur, l'admin de holding, le
 //   super-admin, patients et familles gardent toujours les permissions par défaut.
+// - Admin d'un établissement indépendant (cf. own-clinic.ts) : il gère lui-même sa clinique, donc
+//   ses permissions PLUS celles du coordinateur. L'admin d'une holding classique reste en lecture.
 // - Rôles additionnels (User.extraRoleIds, ClinicRole sans baseRole) : leurs permissions
 //   s'AJOUTENT.
 // - Ancien réglage « le pharmacien peut tenir la caisse » (Organization.pharmacistCanUseRegister
@@ -24,7 +27,7 @@ export type PermissionUser = {
   role: string;
   organizationId?: string | null;
   extraRoleIds?: readonly string[] | null;
-  organization?: { type?: string | null; pharmacistCanUseRegister?: boolean | null } | null;
+  organization?: { type?: string | null; standalone?: boolean | null; pharmacistCanUseRegister?: boolean | null } | null;
 };
 
 const EDITABLE: readonly string[] = EDITABLE_CLINIC_ROLES;
@@ -36,6 +39,7 @@ function inCatalogOrder(perms: ReadonlySet<string>): Permission[] {
 
 export async function effectivePermissions(user: PermissionUser): Promise<Permission[]> {
   const defaults = permissionsOf(user.role);
+  if (isStandaloneAdmin(user)) return inCatalogOrder(new Set([...defaults, ...permissionsOf("COORDINATOR")]));
   const extraRoleIds = user.extraRoleIds ?? [];
   const isClinicStaff = user.organization?.type === "CLINIC" && !!user.organizationId;
   const editable = isClinicStaff && EDITABLE.includes(user.role);

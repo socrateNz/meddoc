@@ -170,9 +170,9 @@ export default function CaisseView({
   const canManageRegisters = useCan("register.structure");
   // Caissière qui est aussi pharmacienne : peut remettre les médicaments dès l'encaissement.
   const canDispense = useCan("pharmacy.dispense");
-  // Le coordinateur peut remettre les médicaments depuis la caisse, mais la case n'est pas cochée
+  // Le coordinateur (ou l'admin d'un établissement indépendant) peut remettre les médicaments depuis la caisse, mais la case n'est pas cochée
   // d'office pour lui : il dépanne souvent à la caisse alors que le patient passe ensuite à la pharmacie.
-  const dispenseByDefault = currentUserRole !== "COORDINATOR";
+  const dispenseByDefault = currentUserRole !== "COORDINATOR" && currentUserRole !== "ADMIN";
   const hasUndispensedPharmacy = (inv: any) =>
     !inv.dispensedAt && ((inv.items as any[]) || []).some((i) => i.type === "PHARMACY" && (Number(i.dispensedQuantity) || 0) < Number(i.quantity));
   const canManageStatus = useCan("invoices.manage");

@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/auth";
+import { clinicMembersWhere } from "@/lib/own-clinic";
 import { redirect } from "next/navigation";
 import ChatPanel from "@/app/dashboard/messages/chat-panel";
 import { fetchMessagingPageData } from "@/app/dashboard/messages/messages-data";
@@ -28,7 +29,7 @@ export default async function ClinicMessagesPage({ params, searchParams }: PageP
   const { channels, directMessages, otherUsers, activeConversation, messages } = await fetchMessagingPageData({
     currentUser,
     channelsOrganizationId: clinicId,
-    otherUsersWhere: { organizationId: clinicId },
+    otherUsersWhere: clinicMembersWhere(clinicId),
     activeConversationId,
   });
 

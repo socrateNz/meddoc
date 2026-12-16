@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
+import { ownClinicId } from "@/lib/own-clinic";
 import { can, GRANTABLE_PERMISSIONS, PERMISSIONS } from "@/lib/permissions-catalog";
 import { STAFF_ROLE_LABELS, STAFF_ROLE_DESCRIPTIONS } from "@/lib/staff-roles";
 import { listClinicRoles } from "@/actions/clinic-roles";
@@ -12,7 +13,7 @@ export default async function ClinicRolesPage(props: { params: Promise<{ id: str
   const { id: clinicId } = await props.params;
   const currentUser = await getCurrentUser();
   if (!currentUser) redirect("/login");
-  if (!can(currentUser, "roles.manage") || currentUser.organizationId !== clinicId) redirect(`/dashboard/clinics/${clinicId}`);
+  if (!can(currentUser, "roles.manage") || ownClinicId(currentUser) !== clinicId) redirect(`/dashboard/clinics/${clinicId}`);
 
   const res = await listClinicRoles(clinicId);
   if (!res.success) {

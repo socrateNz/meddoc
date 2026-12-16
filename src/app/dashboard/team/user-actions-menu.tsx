@@ -41,9 +41,11 @@ export default function UserActionsMenu({ member, isHoldingAdmin, holdingId, cli
     (currentUserRole === "COORDINATOR" && isClinicStaffRole(member.role)) ||
     (currentUserRole === "ADMIN" && (member.role === "COORDINATOR" || isClinicStaffRole(member.role)));
 
-  // Bascule Médecin ⇄ Infirmier(e) : seul un COORDINATOR peut reclasser son propre personnel
+  // Bascule Médecin ⇄ Infirmier(e) : seul un COORDINATOR (ou l'ADMIN d'un établissement indépendant :
+  // ADMIN sans être admin de holding, rien à réaffecter) peut reclasser son propre personnel
   // clinique (cf. team.ts:reclassifyRole), disponible en permanence (pas qu'au déploiement).
-  const canReclassify = currentUserRole === "COORDINATOR" && ["MEDECIN", "CAREGIVER"].includes(member.role) && member.isActive;
+  const managesOwnClinic = currentUserRole === "COORDINATOR" || (currentUserRole === "ADMIN" && !isHoldingAdmin);
+  const canReclassify = managesOwnClinic && ["MEDECIN", "CAREGIVER"].includes(member.role) && member.isActive;
   const reclassifyTarget: "MEDECIN" | "CAREGIVER" = member.role === "MEDECIN" ? "CAREGIVER" : "MEDECIN";
 
   // Services de rattachement : seuls médecins et infirmiers sont cloisonnés par service

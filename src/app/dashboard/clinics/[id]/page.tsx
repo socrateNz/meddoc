@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/auth";
+import { clinicStaffWhere, isStandaloneAdmin } from "@/lib/own-clinic";
 import { prisma } from "@/lib/db";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -25,7 +26,7 @@ function formatFCFA(amount: number) {
 async function fetchWardsAndStaff(clinicId: string, withWards: boolean) {
   const [staffMembers, wardsResult] = await Promise.all([
     prisma.user.findMany({
-      where: { organizationId: clinicId, role: { in: ["MEDECIN", "CAREGIVER", "COORDINATOR"] } },
+      where: clinicStaffWhere(clinicId, ["MEDECIN", "CAREGIVER", "COORDINATOR"]),
       take: 3,
     }),
     // Sans le module Hospitalisation, aucun service n'est lu (ni créé par défaut).
@@ -273,8 +274,9 @@ export default async function ClinicDetailsPage(props: { params: Promise<{ id: s
 
   // ADMIN (holding)/SUPER_ADMIN : consultation en lecture seule. COORDINATOR : administre
   // totalement sa clinique. CAREGIVER/PHARMACIST : vue adaptée à leurs responsabilités propres.
-  const isReadOnlyOverview = isHoldingAdmin || isSuperAdmin;
-  const isCoordinator = user.role === "COORDINATOR";
+  // Admin d'un établissement indépendant : il administre sa clinique, même vue que le coordinateur.
+  const isCoordinator = user.role === "COORDINATOR" || isStandaloneAdmin(user);
+  const isReadOnlyOverview = (isHoldingAdmin && !isCoordinator) || isSuperAdmin;
   const isCaregiver = user.role === "CAREGIVER";
   const isPharmacist = user.role === "PHARMACIST";
   const isCashier = user.role === "CASHIER";
